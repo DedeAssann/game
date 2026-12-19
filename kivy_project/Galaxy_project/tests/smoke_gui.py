@@ -44,6 +44,9 @@ def run():
 
         def go_home():
             assert app.page == "home"
+            if os.environ.get("SDL_AUDIODRIVER") == "dummy":
+                music = app.audio.tracks["music"]
+                assert music.loop and music.state=="play" and abs(music.length-80)<.2
             for sector in SECTORS:
                 texture = background_texture(sector)
                 assert texture is not None and tuple(texture.size) == (1672, 941)
@@ -87,7 +90,17 @@ def run():
             app.show_home()
             app.show_sectors()
 
+        def verify_sector_previews():
+            previews=[w.sector_preview for w in app.overlay.walk()
+                      if getattr(w,"sector_preview",None) is not None]
+            assert len(previews)==7
+            for art in previews:
+                assert art.size[0]>0 and art.size[1]>0
+                assert abs(art.size[0]/art.size[1]-1672/941)<1e-5
+                assert tuple(art.tex_coords)==tuple(art.texture.tex_coords)
+
         def sectors():
+            verify_sector_previews()
             capture("sectors")
             app.choose(SECTORS[4])
             assert app.page == "flight"
@@ -114,6 +127,8 @@ def run():
             assert app.hud["best_title"].text == "NEW BEST"
             app.pause_run()
             assert app.engine.state is State.PAUSED
+            if os.environ.get("SDL_AUDIODRIVER") == "dummy":
+                assert app.audio.tracks["music"].state=="play"
 
         def pause():
             capture("pause")
@@ -222,6 +237,7 @@ def run():
             Window.size = (760,490)
 
         def finish():
+            verify_sector_previews()
             capture("sectors-small")
             assert app.page == "sectors"
             app.set_difficulty("Beginner")

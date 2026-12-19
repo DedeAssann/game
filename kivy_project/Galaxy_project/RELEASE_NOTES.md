@@ -19,7 +19,9 @@ The application creates its own audio cache there; it does not need network
 access at runtime. Previous Galaxy Journey v1 saves are retained.
 
 The package includes the seven approved newly generated sector JPEGs and
-locally synthesized sound. Historical artwork and recordings are excluded.
+the original 80-second stereo score "Beyond the Horizon", and locally
+synthesized flight sound effects. Music continues across menus and flights;
+use Music in Settings to mute it. Historical artwork and recordings are excluded.
 Third-party software retains its respective license terms; notices present
 in the installed distribution metadata are bundled in _internal/THIRD_PARTY_LICENSES.
 Review third-party native dependency notices before any public redistribution.

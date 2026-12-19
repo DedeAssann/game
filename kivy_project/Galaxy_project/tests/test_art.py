@@ -1,6 +1,6 @@
 import unittest
 
-from journey_art import BACKGROUND_FILES, background_path, cover_tex_coords
+from journey_art import BACKGROUND_FILES, background_path, cover_tex_coords, contain_rect
 from journey_engine import SECTORS
 
 
@@ -28,3 +28,14 @@ class ArtworkTests(unittest.TestCase):
     def test_empty_dimensions(self):
         self.assertEqual(cover_tex_coords((100, 100), (0, 0)),
                          (0, 0, 1, 0, 1, 1, 0, 1))
+
+
+    def test_contain_preserves_full_landscape(self):
+        self.assertEqual(contain_rect((1600,900),(0,0),(800,800)),
+                         ((0.,175.),(800.,450.)))
+        self.assertEqual(contain_rect((1600,900),(10,20),(2000,450)),
+                         ((610.,20.),(800.,450.)))
+
+    def test_contain_zero_area(self):
+        self.assertEqual(contain_rect((1600,900),(10,20),(0,0)),
+                         ((10,20),(0.,0.)))

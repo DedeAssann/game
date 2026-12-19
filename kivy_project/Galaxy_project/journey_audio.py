@@ -1,7 +1,8 @@
-"""Playback of original synthesized music, propulsion and event cues."""
+"""Continuous original soundtrack plus independently controlled flight effects."""
 import logging
 from pathlib import Path
 from journey_sound import DURATIONS, LOOPS, synthesize, valid_track
+from journey_music import verify_music
 
 LOGGER = logging.getLogger(__name__)
 
@@ -15,11 +16,22 @@ class Audio:
         if loader is None:
             from kivy.core.audio import SoundLoader
             loader = SoundLoader.load
+        # Music is a bundled stereo track, not a short synthesized cache loop.
+        try:
+            music = loader(str(verify_music()))
+            if music:
+                music.loop = True
+                self.tracks["music"] = music
+            else:
+                LOGGER.warning("Soundtrack decoder unavailable")
+        except (OSError,ValueError,RuntimeError) as exc:
+            LOGGER.warning("Soundtrack unavailable: %s",exc)
         directory = Path(directory) / "audio-v2"
         try:
             directory.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             LOGGER.warning("Audio cache unavailable: %s",exc)
+            self.apply()
             return
         for name in DURATIONS:
             try:
@@ -53,11 +65,11 @@ class Audio:
         for name, sound in self.tracks.items():
             if name == "engine":
                 continue
-            sound.volume = volume * (.50 if name == "music" else .70)
+            sound.volume = volume * (.83 if name == "music" else .70)
             if name not in LOOPS and not self.settings["sfx"]:
                 sound.stop()
         self.set_intensity(self.intensity)
-        self._loop("music", self.settings["music"] and self.active)
+        self._loop("music", self.settings["music"])
         self._loop("engine", self.settings["sfx"] and self.active)
 
     def effect(self, name):

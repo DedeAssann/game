@@ -8,7 +8,7 @@ import wave
 import os
 
 RATE = 22050
-DURATIONS = {"music": 12., "engine": 2., "start": .38, "turn": .15,
+DURATIONS = {"engine": 2., "start": .38, "turn": .15,
              "stage": .65, "over": .72, "record": 1.05}
 LOOPS = {"music", "engine"}
 TAU = math.tau
@@ -20,11 +20,6 @@ def tone(f, t):
 
 def sample(name, t):
     duration = DURATIONS[name]
-    if name == "music":
-        # Frequencies and modulation cycles are integral over the 12 s loop.
-        pad = .13*tone(55,t)+.09*tone(82.5,t)+.065*tone(110,t)+.045*tone(165,t)
-        shimmer = (.5+.5*math.cos(TAU*t/6))*(.045*tone(220,t)+.025*tone(330,t))
-        return (.70+.30*math.cos(TAU*t/12))*pad+shimmer
     if name == "engine":
         return (.70+.30*math.cos(TAU*2*t))*(.20*tone(48,t)+.08*tone(96,t)+.04*tone(144,t))
     if not 0 <= t < duration:

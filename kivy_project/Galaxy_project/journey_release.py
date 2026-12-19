@@ -2,10 +2,12 @@
 from pathlib import Path
 import hashlib
 import json
+import os
 import tempfile
 
 from journey_art import BACKGROUND_FILES, BACKGROUND_DIR
 from journey_sound import DURATIONS, synthesize, valid_track
+from journey_music import verify_music
 from journey_engine import Journey, State, SECTORS
 
 
@@ -21,6 +23,7 @@ def verify_assets():
 
 def verify_bundle():
     verify_assets()
+    verify_music()
     icon = BACKGROUND_DIR.parent/"branding"/"icon.png"
     if not icon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
         raise RuntimeError("Application icon missing or invalid")
@@ -52,6 +55,10 @@ def gui_self_test():
             try:
                 verify_assets()
                 assert app.page=="home"
+                # With a dummy device, decoder/loop failure is a packaging error.
+                if os.environ.get("SDL_AUDIODRIVER") == "dummy":
+                    music = app.audio.tracks.get("music")
+                    assert music is not None and music.loop and abs(music.length-80)<.2
                 assert all(tuple(background_texture(s).size)==(1672,941) for s in SECTORS)
                 app.show_sectors()
                 app.choose(SECTORS[0])

@@ -6,6 +6,7 @@ import wave
 
 from journey_audio import Audio
 from journey_sound import DURATIONS, LOOPS, RATE, sample, synthesize, valid_track
+from journey_music import verify_music
 
 
 class FakeSound:
@@ -45,12 +46,15 @@ class AudioTests(unittest.TestCase):
             (directory/"turn.wav").write_bytes(b"bad")
             settings={"volume":.55,"music":True,"sfx":True}
             audio=Audio(d,settings,loader=lambda _:FakeSound())
-            self.assertEqual(set(audio.tracks),set(DURATIONS))
+            self.assertEqual(set(audio.tracks),set(DURATIONS)|{"music"})
             self.assertTrue(valid_track(directory/"turn.wav","turn"))
             self.assertTrue(audio.tracks["music"].loop)
             self.assertTrue(audio.tracks["engine"].loop)
+            self.assertEqual(audio.tracks["music"].state,"play")
+            self.assertEqual(audio.tracks["music"].plays,1)
             audio.playing(True)
             self.assertEqual(audio.tracks["music"].state,"play")
+            self.assertEqual(audio.tracks["music"].plays,1)
             self.assertEqual(audio.tracks["engine"].state,"play")
             before=audio.tracks["engine"].volume
             audio.set_intensity(1)
@@ -67,9 +71,19 @@ class AudioTests(unittest.TestCase):
             self.assertEqual(audio.tracks["turn"].plays,1)
             self.assertEqual(audio.tracks["music"].state,"play")
             audio.playing(False)
+            self.assertEqual(audio.tracks["music"].state,"play")
+            self.assertEqual(audio.tracks["music"].plays,1)
+            settings["music"]=False
+            audio.apply()
             self.assertEqual(audio.tracks["music"].state,"stop")
+            settings["music"]=True
+            audio.apply()
+            self.assertEqual(audio.tracks["music"].plays,2)
             audio.stop()
             self.assertTrue(all(s.state=="stop" for s in audio.tracks.values()))
+
+    def test_bundled_soundtrack_integrity(self):
+        self.assertTrue(verify_music().is_file())
 
     def test_unavailable_loader_is_nonfatal(self):
         with tempfile.TemporaryDirectory() as d:

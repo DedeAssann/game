@@ -19,7 +19,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
 
 from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
-from journey_art import background_path, cover_tex_coords
+from journey_art import background_path, cover_tex_coords, contain_rect
 from journey_storage import SaveData
 from journey_score import TOP_COUNT, TURN_BONUS, POINTS_PER_UNIT
 from journey_profile import achievements
@@ -126,10 +126,12 @@ def sector_card(sector, best, callback):
                     background_color=(0,0,0,0), padding=(dp(10),dp(8)))
     texture = background_texture(sector)
     with widget.canvas.before:
-        Color(*sector.sky,1)
+        Color(.055,.065,.095,.95)
         fallback = RoundedRectangle(radius=[dp(10)])
         Color(1,1,1,1)
-        art = RoundedRectangle(texture=texture, radius=[dp(10)]) if texture else None
+        # A plain textured rectangle honors the image aspect ratio. Its bounded
+        # inset keeps it inside the rounded glass card, without clipping any art.
+        art = Rectangle(texture=texture) if texture else None
         shade = Color(.037,.045,.075,.68)
         band = RoundedRectangle(radius=[dp(10)])
         Color(*REFLECTION[:3], .55)
@@ -138,15 +140,20 @@ def sector_card(sector, best, callback):
         outline = Line(width=1.2)
     def sync(*_):
         fallback.pos, fallback.size = widget.pos, widget.size
+        band_height = min(widget.height,dp(65))
+        inset=dp(6)
         if art:
-            art.pos, art.size = widget.pos, widget.size
-            art.tex_coords = cover_tex_coords(texture.size, widget.size,texture.tex_coords)
+            art.pos, art.size = contain_rect(texture.size,
+                (widget.x+inset,widget.y+band_height+inset),
+                (max(0,widget.width-2*inset),max(0,widget.height-band_height-2*inset)))
+            art.tex_coords = tuple(texture.tex_coords)
         shine.pos, shine.size = widget.pos, widget.size
         band.pos = widget.pos
-        band.size = (widget.width,min(widget.height,dp(65)))
+        band.size = (widget.width,band_height)
         outline.rounded_rectangle = (*widget.pos,*widget.size,dp(10))
         widget.text_size = (max(0,widget.width-dp(20)),max(0,widget.height-dp(16)))
         shade.a = .86 if widget.state == "down" else .72
+    widget.sector_preview = art
     widget.bind(pos=sync,size=sync,state=sync)
     widget.bind(on_release=lambda *_:callback())
     sync()

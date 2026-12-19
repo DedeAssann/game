@@ -15,6 +15,8 @@ backgrounds.append(root/"assets"/"backgrounds"/"manifest.json")
 datas = [(str(p),"assets/backgrounds") for p in backgrounds]
 datas.append((str(root/"RELEASE_NOTES.md"), "."))
 datas.append((str(root/"assets"/"branding"/"icon.png"),"assets/branding"))
+for filename in ("beyond-the-horizon.ogg","manifest.json"):
+    datas.append((str(root/"assets"/"music"/filename),"assets/music"))
 
 # Retain notices supplied in installed wheel metadata, including native deps.
 names = {"kivy","kivy-garden","kivy-deps-angle","kivy-deps-glew","kivy-deps-sdl2",

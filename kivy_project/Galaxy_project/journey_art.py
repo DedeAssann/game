@@ -32,3 +32,15 @@ def cover_tex_coords(image_size, view_size, coordinates=(0, 0, 1, 0, 1, 1, 0, 1)
                      y*((1-x)*tl[i]+x*tr[i]) for i in range(2))
     return (*uv(left,bottom), *uv(left+crop_w,bottom),
             *uv(left+crop_w,bottom+crop_h), *uv(left,bottom+crop_h))
+
+
+def contain_rect(image_size, position, available_size):
+    """Fit the entire image into a screen rectangle without stretching or cropping."""
+    iw, ih = image_size
+    x, y = position
+    w, h = available_size
+    if min(iw, ih, w, h) <= 0:
+        return (x, y), (0., 0.)
+    scale = min(w/iw, h/ih)
+    width, height = iw*scale, ih*scale
+    return (x+(w-width)/2, y+(h-height)/2), (width,height)

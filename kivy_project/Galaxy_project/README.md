@@ -170,13 +170,20 @@ timing, countdown, and flight model. This does not change difficulty or scores.
   strobe or camera shake; the end-of-run card fades in after the burst.
 - Temporary turn bonus and stage notifications use active flight time;
   pausing freezes them and restarting clears them.
-- Seven original synthesized WAV tracks: looping ambient and engine sound,
-  start, turn, stage, collision and a combined crash/new-record cue.
-  Engine volume follows the forward speed ratio, without changing dynamics.
-  Music and sound effect settings remain independent and master volume applies
-  to both. The tracks are generated once in the user data directory
-  (`audio-v2/`), with invalid cache files regenerated. No downloaded audio,
-  historical assets or additional dependencies are needed.
+- **Beyond the Horizon**, an original 80-second stereo soundtrack at 96 BPM:
+  32 bars of evolving harmony, melodic exploration theme, arpeggios, bass
+  and gentle percussion. Circular instrument/reverb tails and a tested loop
+  seam; the track continues through menus, launch, flight, pause and retry.
+  Music can be muted independently of engine and event SFX.
+- Six original synthesized WAV effects: looping engine, start, turn, stage,
+  collision and record. Engine volume follows forward speed. These are generated
+  once in the user data cache (`audio-v2/`); the soundtrack is a packaged
+  Ogg Vorbis asset, decoded by SDL2.
+- Original score and rendering source: `tools/compose_exploration.py`
+  (requires NumPy and FFmpeg only to regenerate the music; not at runtime).
+  No downloaded samples or historical recordings are used.
+
+Listen to [Beyond the Horizon](assets/music/beyond-the-horizon.ogg).
 
 ![Stage transition](docs/stage.jpg)
 
@@ -194,8 +201,9 @@ timing, countdown, and flight model. This does not change difficulty or scores.
   muted lavender primary actions and selected states; coral for destructive
   actions and gold for records. Sector accents remain prominent in flight.
 - Seven approved AI-generated sector backgrounds, with aspect-preserving cover
-  cropping and lower-area shading during flight. Original synthesized ambient
-  audio and cues. No historical images, fonts or recordings loaded at runtime.
+  cropping and lower-area shading during flight. Sector cards show the entire
+  image at its native aspect ratio inside a framed matte. Original melodic
+  soundtrack and synthesized event cues. No historical images, fonts or recordings loaded at runtime.
 - Local settings in the OS-specific Kivy application data directory
   (`journey-v1.json`). No personal information is collected; distance-only
   records from earlier v1 builds are retained as an archive.
@@ -219,7 +227,7 @@ Unit tests include a digital-input test pilot at cruise speed across all sectors
 difficulties and multiple route seeds, continuing through stage 5. This verifies simulated reachability rather
 than human reaction time. The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
 steers, pauses, resumes, completes a turn and stage, crashes, verifies the burst,
-checks the saved record and record filters, retries and resizes. Audio unit tests
+checks the saved record and record filters, retries and resizes, including native aspect ratio of all seven cards. Audio unit tests
 validate WAV data, loop seams, volume and mute controls with a fake playback backend.
 The headless GUI test uses dummy audio rather than physical speakers.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
@@ -283,7 +291,9 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `art_review/`: preserved review candidates and historical reference mapping
 - `journey_storage.py`: robust JSON settings and records
 - `journey_effects.py`: presentation-only particles and event timing
-- `journey_sound.py`: original PCM synthesis and cache validation
+- `journey_sound.py`: original PCM effect synthesis and cache validation
+- `journey_music.py`: packaged soundtrack and checksum validation
+- `assets/music/`: original stereo soundtrack and manifest
 - `journey_audio.py`: mixer and playback lifecycle
 - `journey_release.py`: bundle integrity and isolated runtime diagnostics
 - `GalaxyJourney.spec`, `build_release.py`: native portable build recipe
