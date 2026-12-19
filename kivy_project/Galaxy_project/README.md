@@ -119,6 +119,25 @@ progressive route update, although denser routes change the scoring conditions.
 
 ![End-of-run score breakdown](docs/over.jpg)
 
+### Flight feedback and sound
+
+- Sector-colored propulsion, exhaust particles, peripheral speed streaks,
+  subtle route glow and a short localized collision burst. No full-screen
+  strobe or camera shake; the end-of-run card fades in after the burst.
+- Temporary turn bonus and stage notifications use active flight time;
+  pausing freezes them and restarting clears them.
+- Seven original synthesized WAV tracks: looping ambient and engine sound,
+  start, turn, stage, collision and a combined crash/new-record cue.
+  Engine volume follows the forward speed ratio, without changing dynamics.
+  Music and sound effect settings remain independent and master volume applies
+  to both. The tracks are generated once in the user data directory
+  (`audio-v2/`), with invalid cache files regenerated. No downloaded audio,
+  historical assets or additional dependencies are needed.
+
+![Stage transition](docs/stage.jpg)
+
+![Collision burst](docs/collision.jpg)
+
 ## Features
 
 - Seven sectors, four difficulty settings, infinite procedural routes.
@@ -152,7 +171,10 @@ SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/smoke_gui.py
 Unit tests include a digital-input test pilot at cruise speed across all sectors,
 difficulties and multiple route seeds, continuing through stage 5. This verifies simulated reachability rather
 than human reaction time. The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
-steers, pauses, resumes, crashes, checks the saved record and record filters, retries and resizes.
+steers, pauses, resumes, completes a turn and stage, crashes, verifies the burst,
+checks the saved record and record filters, retries and resizes. Audio unit tests
+validate WAV data, loop seams, volume and mute controls with a fake playback backend.
+The headless GUI test uses dummy audio rather than physical speakers.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
 
 ## Project history
@@ -172,7 +194,9 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `assets/backgrounds/`: approved active JPEG backgrounds
 - `art_review/`: preserved review candidates and historical reference mapping
 - `journey_storage.py`: robust JSON settings and records
-- `journey_audio.py`: original synthesized sound
+- `journey_effects.py`: presentation-only particles and event timing
+- `journey_sound.py`: original PCM synthesis and cache validation
+- `journey_audio.py`: mixer and playback lifecycle
 
 Old assets and learning resources remain in the repository as historical material.
 Their provenance and redistribution rights have not been audited. They are not

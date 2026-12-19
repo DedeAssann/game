@@ -21,10 +21,12 @@ from kivy.uix.widget import Widget
 from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
 from journey_art import background_path, cover_tex_coords
 from journey_storage import SaveData
-from journey_score import TOP_COUNT
+from journey_score import TOP_COUNT, TURN_BONUS
 from journey_audio import Audio
 from journey_glass import glass_surface, sheen_texture, GLASS, GLASS_EDGE
 from journey_progression import STAGE_COUNT
+from journey_effects import (FlightEffects, CRASH_DURATION, speed_ratio, flow_streaks,
+                             exhaust_sparks, crash_sparks)
 
 WHITE = (.90, .95, 1, 1)
 MUTED = (.58, .72, .85, 1)
@@ -127,6 +129,7 @@ class FlightView(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.engine = Journey()
+        self.effects = FlightEffects()
         self.flight = False
         self.bind(size=lambda *_: self.draw(), pos=lambda *_: self.draw())
 
@@ -159,6 +162,13 @@ class FlightView(Widget):
                 Rectangle(pos=self.pos,size=(w,h*.52))
 
             if self.flight:
+                intensity = speed_ratio(self.engine.speed,self.engine.cruise_speed)
+                # Peripheral light streaks convey velocity without hiding the track.
+                if self.effects.crash_age is None:
+                    for streak in flow_streaks(distance,intensity):
+                        x,y = ox+streak.x*w, oy+streak.y*h
+                        Color(.76,.88,1,streak.alpha)
+                        Line(points=(x,y,x+streak.dx*w,y+streak.dy*h),width=.9)
                 Color(*accent, .26)
                 Line(points=(ox, horizon, ox+w, horizon), width=1)
                 # All tiles and grid lines share the same world coordinates.
@@ -186,6 +196,8 @@ class FlightView(Widget):
                                    *project(z1, x1), *project(z1, x0))
                         Color(*accent, .33)
                         Quad(points=corners)
+                        Color(*accent, .10)
+                        Line(points=(*corners, *corners[:2]), width=3.0)
                         Color(*accent, .92)
                         Line(points=(*corners, *corners[:2]), width=1.35)
 
@@ -193,18 +205,51 @@ class FlightView(Widget):
                 cx, cy = project(0, self.engine.x)
                 s = min(w, h) * .041
                 bank = self.engine.bank * s * .25
-                for i in range(9, 0, -1):
-                    fade = i / 9
-                    flicker = .8 + .2*sin(distance*6 + i)
-                    Color(*accent, .20 * (1-fade) * flicker)
-                    Ellipse(pos=(cx-s*.18-bank*fade, cy-s*.35-i*s*.19),
-                            size=(s*.36, s*.6))
-                Color(*accent, .38)
-                Triangle(points=(cx+bank,cy+s*1.18,cx-s*1.2,cy-s*.48,cx+s*1.2,cy-s*.48))
-                Color(.86,.95,1,1)
-                Triangle(points=(cx+bank,cy+s*.95,cx-s*.82,cy-s*.42,cx+s*.82,cy-s*.42))
-                Color(*accent, 1)
-                Triangle(points=(cx+bank,cy+s*.65,cx-s*.18,cy-s*.14,cx+s*.18,cy-s*.14))
+                age = self.effects.crash_age
+                if age is None:
+                    flicker = .90+.10*sin(self.engine.elapsed*38)
+                    # Layered plume: colored halo, bright core and drifting exhaust.
+                    flame = s*(.56+.86*intensity)*flicker
+                    Color(*accent,.19)
+                    Triangle(points=(cx-s*.38,cy-s*.32,cx+s*.38,cy-s*.32,
+                                     cx-bank*.6,cy-s*.4-flame*1.35))
+                    Color(*accent,.65)
+                    Triangle(points=(cx-s*.19,cy-s*.32,cx+s*.19,cy-s*.32,
+                                     cx-bank*.4,cy-s*.35-flame))
+                    Color(.93,.98,1,.84)
+                    Triangle(points=(cx-s*.10,cy-s*.31,cx+s*.10,cy-s*.31,
+                                     cx,cy-s*.34-flame*.54))
+                    for spark in exhaust_sparks(self.engine.elapsed,intensity,self.engine.bank):
+                        x,y = cx+spark.x*s,cy+spark.y*s
+                        r=spark.size*s
+                        Color(*accent,spark.alpha*.22)
+                        Ellipse(pos=(x-r*1.5,y-r*1.5),size=(r*3,r*3))
+                        Color(.91,.97,1,spark.alpha*.85)
+                        Ellipse(pos=(x-r*.5,y-r*.5),size=(r,r))
+                    Color(*accent, .38)
+                    Triangle(points=(cx+bank,cy+s*1.18,cx-s*1.2,cy-s*.48,cx+s*1.2,cy-s*.48))
+                    Color(.86,.95,1,1)
+                    Triangle(points=(cx+bank,cy+s*.95,cx-s*.82,cy-s*.42,cx+s*.82,cy-s*.42))
+                    Color(*accent, 1)
+                    Triangle(points=(cx+bank,cy+s*.65,cx-s*.18,cy-s*.14,cx+s*.18,cy-s*.14))
+                elif age < CRASH_DURATION:
+                    t = age/CRASH_DURATION
+                    # A local dissolving burst, no full-screen flash or camera shake.
+                    radius = s*(.55+3.0*t)
+                    Color(*accent,.20*(1-t))
+                    Line(circle=(cx,cy,radius),width=4.5)
+                    Color(*accent,.85*(1-t))
+                    Line(circle=(cx,cy,radius),width=1.8)
+                    Color(.90,.96,1,.28*(1-t)**2)
+                    Ellipse(pos=(cx-radius*.55,cy-radius*.55),size=(radius*1.1,radius*1.1))
+                    for spark in crash_sparks(age):
+                        r=spark.size*s
+                        x,y=cx+spark.x*s,cy+spark.y*s
+                        Color(*accent,spark.alpha*.75)
+                        Ellipse(pos=(x-r,y-r),size=(2*r,2*r))
+                        Color(1,.95,.83,spark.alpha)
+                        Ellipse(pos=(x-r*.40,y-r*.40),size=(r*.8,r*.8))
+
 
 
 class GalaxyJourneyApp(App):
@@ -266,6 +311,7 @@ class GalaxyJourneyApp(App):
     def show_home(self):
         self.audio.playing(False)
         self.view.engine = Journey(self.sector, self.settings["difficulty"])
+        self.view.effects.reset()
         outer = FloatLayout()
         card = BoxLayout(orientation="vertical", spacing=dp(10), padding=dp(20),
                          size_hint=(.44,.69),pos_hint={"x":.046,"center_y":.5})
@@ -371,6 +417,8 @@ class GalaxyJourneyApp(App):
     def start_run(self):
         self.view.engine = Journey(self.sector, self.settings["difficulty"])
         self.engine.start()
+        self.view.effects.reset()
+        self.audio.set_intensity(speed_ratio(self.engine.speed,self.engine.cruise_speed))
         self.recorded = False
         self.new_record = False
         self.last_result = None
@@ -398,6 +446,13 @@ class GalaxyJourneyApp(App):
         top.add_widget(button("II", self.pause_run, size_hint_x=None,width=dp(55),
                               accent=accent,primary=False,text_size_sp=20))
         outer.add_widget(top)
+        self.stage_notice = label("", 17, WHITE, bold=True, size_hint=(.42,None),
+                                  height=dp(38),pos_hint={"center_x":.5,"top":.875},opacity=0)
+        panel(self.stage_notice,(.045,.22,.33,.72),10,(*self.sector.accent,.7))
+        outer.add_widget(self.stage_notice)
+        self.turn_notice = label("", 16, (*self.sector.accent,1),bold=True,size_hint=(.22,None),
+                                 height=dp(27),pos_hint={"center_x":.68,"y":.13},opacity=0)
+        outer.add_widget(self.turn_notice)
         controls = label("LEFT / A / Q    STEER    D / RIGHT  |  ESC PAUSE", 12, MUTED,
                          size_hint=(1,None),height=dp(23),pos_hint={"center_x":.5,"y":0})
         outer.add_widget(controls)
@@ -416,6 +471,11 @@ class GalaxyJourneyApp(App):
         self.hud["best"].text = f"{max(previous_best,self.engine.score):05d}"
         self.hud["best_title"].text = "NEW BEST" if live_best else "RECORD"
         self.hud["best"].color = CYAN if live_best else WHITE
+        effects = self.view.effects
+        self.stage_notice.text = f"STAGE {effects.last_stage}  •  ROUTE INTENSITY UP"
+        self.stage_notice.opacity = effects.stage_opacity()
+        self.turn_notice.text = f"+{effects.turn_delta*TURN_BONUS}"
+        self.turn_notice.opacity = effects.turn_opacity()
 
     def pause_run(self):
         if self.engine.state is not State.RUNNING:
@@ -439,8 +499,9 @@ class GalaxyJourneyApp(App):
             self.last_result = self.engine.result
             self.new_record = self.save_data.record_run(self.sector.name, self.engine.difficulty, self.last_result)
             self.recorded = True
-        self.audio.playing(False)
-        self.audio.effect("over")
+            self.view.effects.start_crash()
+            self.audio.playing(False)
+            self.audio.effect("record" if self.new_record else "over")
         outer, card = self.screen_panel(.66,.77)
         card.spacing = dp(8)
         result = self.last_result
@@ -458,7 +519,15 @@ class GalaxyJourneyApp(App):
         actions.add_widget(button("RECORDS", lambda: self.show_records(back="sectors")))
         actions.add_widget(button("SECTOR MENU", self.show_sectors))
         card.add_widget(actions)
+        self.over_card = card
+        self.update_crash_card()
         self.replace_overlay("over", outer, True)
+
+    def update_crash_card(self):
+        age = self.view.effects.crash_age
+        alpha = min(1.,max(0.,((age if age is not None else CRASH_DURATION)-.23)/.33))
+        self.over_card.opacity = alpha
+        self.over_card.disabled = alpha < 1.
 
     def show_settings(self):
         outer, card = self.screen_panel(.83,.88)
@@ -524,16 +593,26 @@ class GalaxyJourneyApp(App):
         self.audio.apply()
 
     def tick(self, dt):
+        if self.page == "over":
+            if self.view.effects.advance_crash(dt):
+                self.update_crash_card()
+                self.view.draw()
+            return
         if self.page != "flight":
             return
         steer = int(bool(self.keys & {100, 275})) - int(bool(self.keys & {97, 113, 276}))
         if self.touch_direction:
             steer = list(self.touch_direction.values())[-1]
         self.engine.advance(dt, steer)
-        self.view.draw()
-        self.update_hud()
         if self.engine.state is State.OVER:
             self.show_over()
+            return
+        self.audio.set_intensity(speed_ratio(self.engine.speed,self.engine.cruise_speed))
+        cue = self.view.effects.observe(self.engine.stage,self.engine.result.turns,self.engine.elapsed)
+        if cue:
+            self.audio.effect(cue)
+        self.view.draw()
+        self.update_hud()
 
     def key_down(self, _window, key, *_):
         if key == 27:
@@ -575,7 +654,7 @@ class GalaxyJourneyApp(App):
             self.pause_run()
 
     def on_stop(self):
-        self.audio.playing(False)
+        self.audio.stop()
         self.event.cancel()
         self.save_data.save()
         Window.unbind(on_key_down=self.key_down, on_key_up=self.key_up, on_focus=self.on_focus)

@@ -11,9 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from main import GalaxyJourneyApp
 from kivy.clock import Clock
 from kivy.core.window import Window
-from journey_engine import State, SECTORS
+from journey_engine import State, SECTORS, STEP
 from journey_ui import background_texture
 from journey_score import RunResult
+from journey_effects import CRASH_DURATION
 from journey_storage import SaveData
 
 
@@ -60,6 +61,9 @@ def run():
             assert app.reset_popup.parent is None
             app.set_difficulty("Expert")
             app.toggle("sfx")
+            assert not app.settings["sfx"]
+            app.toggle("sfx")
+            assert app.settings["sfx"]
             app.volume(None, .25)
             app.show_home()
             app.show_sectors()
@@ -88,10 +92,56 @@ def run():
             app.tick(.2)
             assert app.engine.distance == distance
             app.resume_run()
-            for _ in range(60):
-                app.engine.advance(1/120, 1)
-            app.tick(1/60)
-            assert app.page == "over"
+            # Simulate the real route through stage two without waiting in real time.
+            turns=app.engine.result.turns
+            for _ in range(4000):
+                e=app.engine
+                target=e.path_x(e.distance+e.speed*.09)
+                e.advance(STEP,max(-1,min(1,12*(target-e.x)/e.lateral_limit)))
+                assert e.state is State.RUNNING
+                if e.result.turns>turns:
+                    app.tick(STEP)
+                    break
+            assert app.view.effects.turn_delta>0
+            assert app.turn_notice.opacity>0
+
+        def turn():
+            capture("turn-reward")
+            for _ in range(4000):
+                e=app.engine
+                target=e.path_x(e.distance+e.speed*.09)
+                e.advance(STEP,max(-1,min(1,12*(target-e.x)/e.lateral_limit)))
+                assert e.state is State.RUNNING
+                if e.stage>=2:
+                    app.tick(STEP)
+                    break
+                app.view.effects.observe(e.stage,e.result.turns,e.elapsed)
+            assert app.hud["stage"].text=="2/5"
+            assert app.stage_notice.opacity>0
+
+        def stage():
+            capture("stage")
+            # Deliberately leave the corridor to exercise real collision handling.
+            for _ in range(120):
+                app.engine.advance(STEP,1)
+                if app.engine.state is State.OVER:
+                    break
+            app.tick(STEP)
+            assert app.page=="over"
+            assert app.view.effects.crash_age==0
+            assert app.over_card.opacity==0
+
+        def crash():
+            assert 0<app.view.effects.crash_age<=CRASH_DURATION
+            app.tick(.1)
+            app.tick(.1)
+
+        def crash_visible():
+            capture("collision")
+            for _ in range(10):
+                app.tick(.1)
+            assert app.view.effects.crash_age==CRASH_DURATION
+            assert app.over_card.opacity==1 and not app.over_card.disabled
 
         def over():
             capture("over")
@@ -129,6 +179,7 @@ def run():
             assert app.page=="sectors"
             app.start_run()
             assert app.engine.score == 0
+            assert app.view.effects.crash_age is None
             app.pause_run()
             app.show_sectors()
             Window.size = (760,490)
@@ -149,7 +200,7 @@ def run():
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, home, records_empty, settings, reset_dialog, sectors, flight, pause, over, records_full, records_dropdown, resize_records, records_small, finish, beginner))
+        actions = iter((go_home, home, records_empty, settings, reset_dialog, sectors, flight, pause, turn, stage, crash, crash_visible, over, records_full, records_dropdown, resize_records, records_small, finish, beginner))
         failure = []
 
         def step(_dt):
