@@ -1,0 +1,42 @@
+# Galaxy Journey — candidate backgrounds
+
+**Review only — not loaded by the current game.**
+
+Seven new AI-generated illustrations inspired by the themes and palettes of the
+historical sector wallpapers, with new compositions. The lower area is quieter
+and darker to improve foreground track contrast. All candidates are 1672 × 941
+(approximately 16:9), exported as high-quality JPEGs. Historical images are
+unchanged; their provenance and redistribution rights remain unverified.
+
+Review each image before integrating it into gameplay or menus.
+
+| Sector | Historical reference | Candidate |
+|---|---|---|
+| Joven | [bg1.jpg](../wallpaper/bg1.jpg) | [joven.jpg](joven.jpg) |
+| Galaxy | [dying.jpg](../wallpaper/dying.jpg) | [galaxy.jpg](galaxy.jpg) |
+| Pebble | [debris.jpg](../wallpaper/debris.jpg) | [pebble.jpg](pebble.jpg) |
+| Network | [space_network.jpg](../wallpaper/space_network.jpg) | [network.jpg](network.jpg) |
+| White Dwarf | [dwarf.jpg](../wallpaper/dwarf.jpg) | [white-dwarf.jpg](white-dwarf.jpg) |
+| E-Fire | [mania_galaxy.jpg](../wallpaper/mania_galaxy.jpg) | [e-fire.jpg](e-fire.jpg) |
+| Triangulo-P | [planet1.jpg](../wallpaper/planet1.jpg) | [triangulo-p.jpg](triangulo-p.jpg) |
+
+## Joven
+![Joven candidate](joven.jpg)
+
+## Galaxy
+![Galaxy candidate](galaxy.jpg)
+
+## Pebble
+![Pebble candidate](pebble.jpg)
+
+## Network
+![Network candidate](network.jpg)
+
+## White Dwarf
+![White Dwarf candidate](white-dwarf.jpg)
+
+## E-Fire
+![E-Fire candidate](e-fire.jpg)
+
+## Triangulo-P
+![Triangulo-P candidate](triangulo-p.jpg)
