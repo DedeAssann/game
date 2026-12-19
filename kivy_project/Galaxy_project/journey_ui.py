@@ -188,7 +188,7 @@ class FlightView(Widget):
                 # Player's ship sits exactly on the collision test plane.
                 cx, cy = project(0, self.engine.x)
                 s = min(w, h) * .041
-                bank = self.engine.steering * s * .25
+                bank = self.engine.bank * s * .25
                 for i in range(9, 0, -1):
                     fade = i / 9
                     flicker = .8 + .2*sin(distance*6 + i)

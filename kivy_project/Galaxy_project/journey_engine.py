@@ -4,6 +4,8 @@ from enum import Enum
 import math
 import random
 
+from journey_motion import FLIGHT_PROFILES, forward_speed, lateral_speed_limit, lateral_step
+
 
 @dataclass(frozen=True)
 class Sector:
@@ -32,7 +34,6 @@ STEP = 1 / 120
 CELL_WIDTH = 1.2
 CELL_DEPTH = 6.0
 MAX_LANE = 3
-STEER_SPEED = 3.8
 LOOKAHEAD = 65.0
 
 
@@ -92,6 +93,7 @@ class Journey:
         self.distance = 0.0
         self.x = self.lane_center(0)
         self.steering = 0.0
+        self.lateral_velocity = 0.0
         self.elapsed = 0.0
         self.accumulator = 0.0
         self._rows = [TileRow(i, 0, 0) for i in range(3)]
@@ -102,9 +104,27 @@ class Journey:
         return int(self.distance * 10)
 
     @property
-    def speed(self):
+    def initial_speed(self):
         scale, _ = DIFFICULTIES[self.difficulty]
-        return min(15.0, 5.2 * scale * self.sector.speed + self.distance * .022)
+        return 5.2 * scale * self.sector.speed
+
+    @property
+    def cruise_speed(self):
+        return FLIGHT_PROFILES[self.difficulty].cruise_speed * (.5 + .5 * self.sector.speed)
+
+    @property
+    def speed(self):
+        return forward_speed(self.elapsed, self.initial_speed, self.cruise_speed,
+                             FLIGHT_PROFILES[self.difficulty].ramp_seconds)
+
+    @property
+    def lateral_limit(self):
+        return lateral_speed_limit(self.speed)
+
+    @property
+    def bank(self):
+        """Normalized visual bank follows actual sideways motion, not key presses."""
+        return max(-1., min(1., self.lateral_velocity / self.lateral_limit))
 
     @property
     def half_width(self):
@@ -174,17 +194,23 @@ class Journey:
             return
         if not math.isfinite(dt) or dt <= 0:
             return
-        self.steering = max(-1., min(1., float(steering)))
+        steering = float(steering)
+        self.steering = max(-1., min(1., steering)) if math.isfinite(steering) else 0.
         self.accumulator += min(dt, .25)
         while self.accumulator + 1e-10 >= STEP and self.state is State.RUNNING:
             self.accumulator = max(0., self.accumulator - STEP)
-            self.distance += self.speed * STEP
+            previous_speed = self.speed
             self.elapsed += STEP
-            self.x += self.steering * STEER_SPEED * STEP
+            speed = self.speed
+            self.distance += (previous_speed + speed) * .5 * STEP
+            previous_lateral = self.lateral_velocity
+            self.lateral_velocity = lateral_step(previous_lateral, self.steering, speed, STEP)
+            self.x += (previous_lateral + self.lateral_velocity) * .5 * STEP
             self._extend(self.distance + LOOKAHEAD)
             while len(self._rows) > 2 and self._rows[1].index * CELL_DEPTH < self.distance - CELL_DEPTH:
                 self._rows.pop(0)
             if not self.on_track(self.x, self.distance):
                 self.state = State.OVER
                 self.steering = 0.0
+                self.lateral_velocity = 0.0
                 self.accumulator = 0.0

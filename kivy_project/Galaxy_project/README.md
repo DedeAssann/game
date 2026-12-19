@@ -44,10 +44,32 @@ A working graphical environment and OpenGL support are required.
 | Touch or mouse hold on left/right half | Steer |
 
 Stay within the glowing corridor. Score tracks distance, and forward velocity
-increases as you progress. Each of the seven sectors has its own palette, speed,
+increases smoothly with active flight time toward a sector-specific cruise limit. Each of the seven sectors has its own palette, speed,
 and turn frequency. The four difficulty levels affect speed and turn frequency,
 not corridor width. Every straight row is one cell wide; a turn uses exactly
 two adjacent cells. Records are separate for each sector and difficulty.
+
+### Flight dynamics
+
+Forward acceleration is automatic: the starting velocity is unchanged, then
+the speed rises smoothly toward a cruise limit. Reference values for Joven:
+
+| Difficulty | Initial (u/s) | Cruise limit (u/s) | Ramp time constant (s) |
+| --- | ---: | ---: | ---: |
+| Beginner | 4.32 | 10.5 | 32 |
+| Intermediate | 5.20 | 13.5 | 28 |
+| Advanced | 6.03 | 15.5 | 25 |
+| Expert | 6.86 | 17.5 | 22 |
+
+The time constant is the time to cover about 63% of the difference from
+starting to cruise speed. Other sectors adjust the start and cruise limit.
+Holding a steering key ramps up lateral velocity; releasing it brakes smoothly.
+The available lateral speed increases with forward speed to keep turns reachable.
+Pause freezes the full movement state and restart clears it.
+
+The score formula (distance × 10), record storage and route generator are
+unchanged. Existing records are preserved; their difficulty is not directly
+comparable across the old and new motion tuning.
 
 ![Sector selection](docs/sectors.jpg)
 
@@ -81,7 +103,9 @@ Linux headless OpenGL smoke test (SDL2 offscreen driver, silent audio):
 SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/smoke_gui.py
 ```
 
-The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
+Unit tests include a digital-input test pilot at cruise speed across all sectors,
+difficulties and multiple route seeds. This verifies simulated reachability rather
+than human reaction time. The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
 steers, pauses, resumes, crashes, checks the saved record, retries and resizes.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
 
@@ -92,7 +116,8 @@ original KV and helper files. That legacy launcher is **not supported** by v1.0.
 The new desktop launcher, simulation, graphics and persistence are separated:
 
 - `main.py`: entry point
-- `journey_engine.py`: pure Python physics, procedural routes and states
+- `journey_engine.py`: pure Python simulation, procedural routes and states
+- `journey_motion.py`: tunable forward acceleration and lateral flight dynamics
 - `journey_ui.py`: Kivy renderer, input and navigation
 - `journey_art.py`: sector image mapping and aspect-preserving texture coordinates
 - `assets/backgrounds/`: approved active JPEG backgrounds

@@ -47,8 +47,10 @@ class EngineTests(unittest.TestCase):
                 engine=Journey(sector,difficulty,seed=15)
                 engine.start()
                 for _ in range(12000):
-                    target=engine.path_x(engine.distance + engine.speed/120)
-                    steer=max(-1,min(1,(target-engine.x)*120/3.8))
+                    # Test pilot tracks the guide with look-ahead and proportional position feedback.
+                    target=engine.path_x(engine.distance + engine.speed*.09)
+                    desired=12*(target-engine.x)
+                    steer=max(-1,min(1,desired/engine.lateral_limit))
                     engine.advance(1/120,steer)
                     self.assertEqual(engine.state,State.RUNNING, (sector.name,difficulty))
                 self.assertLess(len(engine._rows),18)
