@@ -1,7 +1,7 @@
 # Galaxy Journey — v1.0
 
 A standalone desktop space arcade game built with Python and Kivy. Guide your ship
-through an endless procedurally generated flight corridor, discover seven sectors,
+through an endless procedurally generated tile corridor, discover seven sectors,
 and beat your own records.
 
 ![Flight view](docs/flight.png)
@@ -45,8 +45,8 @@ A working graphical environment and OpenGL support are required.
 
 Stay within the glowing corridor. Score tracks distance, and forward velocity
 increases as you progress. Each of the seven sectors has its own palette, speed,
-bend amplitude and corridor width. All four difficulty levels affect speed and
-width. Records are separate for each sector and difficulty.
+turn frequency and speed profile. The four difficulty levels affect speed and turn frequency; Beginner
+uses two cells of width instead of one. Records are separate for each sector and difficulty.
 
 ![Sector selection](docs/sectors.png)
 
@@ -54,6 +54,8 @@ width. Records are separate for each sector and difficulty.
 
 - Seven sectors, four difficulty settings, infinite procedural routes.
 - Fixed 120 Hz simulation independent of rendering performance.
+- All route tiles follow the exact global grid. Adjacent rows share a lane;
+  turns include a connecting cell. Collision uses the same occupied cells.
 - Pause, retry, keyboard controls, local records and adjustable sound.
 - Fullscreen or windowed desktop display; no external API or account.
 - Procedurally drawn backgrounds and original synthesized ambient audio/audio

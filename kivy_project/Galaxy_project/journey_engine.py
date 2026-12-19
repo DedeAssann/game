@@ -1,7 +1,6 @@
 """Deterministic, resolution-independent simulation for Galaxy Journey."""
 from dataclasses import dataclass
 from enum import Enum
-from bisect import bisect_right
 import math
 import random
 
@@ -30,7 +29,10 @@ SECTORS = (
 DIFFICULTIES = {"Beginner": (.83, 1.20), "Intermediate": (1.0, 1.0),
                 "Advanced": (1.16, .88), "Expert": (1.32, .78)}
 STEP = 1 / 120
-SEGMENT = 8.0
+CELL_WIDTH = 1.2
+CELL_DEPTH = 6.0
+MAX_LANE = 3
+STEER_SPEED = 3.8
 LOOKAHEAD = 65.0
 
 
@@ -41,11 +43,34 @@ class State(Enum):
     OVER = "over"
 
 
-class Journey:
-    """A continuous corridor with seeded bends and a fixed simulation step.
+@dataclass(frozen=True)
+class TileRow:
+    """One row of the global grid; a turn occupies both adjacent lanes."""
+    index: int
+    entry: int
+    exit: int
+    width: int
 
-    The ship position and the corridor are expressed in world units, not pixels.
-    The path is sampled ahead of the ship to render the upcoming route.
+    @property
+    def columns(self):
+        return range(min(self.entry, self.exit), max(self.entry, self.exit) + self.width)
+
+
+def cell_left(column):
+    return (column - .5) * CELL_WIDTH
+
+
+def cell_world_bounds(column, row):
+    """The renderer and collision model share these exact grid coordinates."""
+    return (cell_left(column), row * CELL_DEPTH,
+            cell_left(column + 1), (row + 1) * CELL_DEPTH)
+
+
+class Journey:
+    """Seeded 4-connected route of whole grid cells, fixed-step simulation.
+
+    A turn includes the previous lane and next lane in the same row, so the
+    route never has diagonal-only connections. Steering is continuous.
     """
     def __init__(self, sector=SECTORS[0], difficulty="Intermediate", seed=None):
         self.sector = sector
@@ -53,15 +78,22 @@ class Journey:
         self.seed = seed
         self.reset()
 
+    @property
+    def corridor_tiles(self):
+        return 2 if self.difficulty == "Beginner" else 1
+
+    def lane_center(self, lane):
+        return cell_left(lane) + self.half_width
+
     def reset(self):
         self.rng = random.Random(self.seed)
         self.state = State.READY
         self.distance = 0.0
-        self.x = 0.0
+        self.x = self.lane_center(0)
         self.steering = 0.0
         self.elapsed = 0.0
         self.accumulator = 0.0
-        self._nodes = [(0.0, 0.0), (SEGMENT, 0.0), (2 * SEGMENT, 0.0)]
+        self._rows = [TileRow(i, 0, 0, self.corridor_tiles) for i in range(3)]
         self._extend(LOOKAHEAD)
 
     @property
@@ -75,24 +107,52 @@ class Journey:
 
     @property
     def half_width(self):
-        _, width = DIFFICULTIES[self.difficulty]
-        return 0.66 * width * self.sector.width
+        return .5 * CELL_WIDTH * self.corridor_tiles
+
+    @property
+    def turn_chance(self):
+        _, width_factor = DIFFICULTIES[self.difficulty]
+        return min(.85, .42 * self.sector.bend / (width_factor * self.sector.width))
 
     def _extend(self, end):
-        while self._nodes[-1][0] < end + SEGMENT:
-            z, x = self._nodes[-1]
-            # Bounded slope/position leaves a traversable route.
-            dx = self.rng.uniform(-1.25, 1.25) * self.sector.bend
-            self._nodes.append((z + SEGMENT, max(-2.2, min(2.2, x + dx))))
+        target = math.floor(max(0., end) / CELL_DEPTH)
+        while self._rows[-1].index < target:
+            prev = self._rows[-1]
+            lane = prev.exit
+            choices = [d for d in (-1, 1)
+                       if -MAX_LANE <= lane + d <= MAX_LANE - self.corridor_tiles + 1]
+            # Avoid consecutive turns: the following row is a stable target.
+            delta = (self.rng.choice(choices) if choices and prev.entry == prev.exit
+                     and self.rng.random() < self.turn_chance else 0)
+            self._rows.append(TileRow(prev.index + 1, lane, lane + delta,
+                                      self.corridor_tiles))
+
+    def row_at(self, z):
+        index = math.floor(max(0., z) / CELL_DEPTH)
+        self._extend(z)
+        if index < self._rows[0].index:
+            raise ValueError("Requested route row has already passed")
+        return self._rows[index - self._rows[0].index]
+
+    def visible_rows(self, distance=None, lookahead=LOOKAHEAD):
+        if distance is None:
+            distance = self.distance
+        first = self.row_at(distance).index
+        last = self.row_at(distance + lookahead).index
+        offset = self._rows[0].index
+        return tuple(self._rows[first-offset:last-offset+1])
 
     def path_x(self, z):
-        self._extend(z)
-        i = max(0, min(len(self._nodes) - 2,
-                       bisect_right(self._nodes, (z, math.inf)) - 1))
-        z0, x0 = self._nodes[i]
-        z1, x1 = self._nodes[i + 1]
-        t = max(0., min(1., (z - z0) / (z1 - z0)))
-        return x0 + (x1 - x0) * t * t * (3 - 2 * t)
+        """Center guide for tests/autopilot; not a curved rendered corridor."""
+        row = self.row_at(z)
+        t = min(1., max(0., (z - row.index * CELL_DEPTH) / CELL_DEPTH))
+        return self.lane_center(row.entry) + (row.exit - row.entry) * CELL_WIDTH * t
+
+    def on_track(self, x, z):
+        row = self.row_at(z)
+        lo = cell_left(min(row.entry, row.exit))
+        hi = cell_left(max(row.entry, row.exit) + row.width)
+        return lo <= x <= hi
 
     def start(self):
         self.reset()
@@ -120,11 +180,11 @@ class Journey:
             self.accumulator = max(0., self.accumulator - STEP)
             self.distance += self.speed * STEP
             self.elapsed += STEP
-            self.x += self.steering * 3.8 * STEP
+            self.x += self.steering * STEER_SPEED * STEP
             self._extend(self.distance + LOOKAHEAD)
-            while len(self._nodes) > 2 and self._nodes[1][0] < self.distance - SEGMENT:
-                self._nodes.pop(0)
-            if abs(self.x - self.path_x(self.distance)) > self.half_width:
+            while len(self._rows) > 2 and self._rows[1].index * CELL_DEPTH < self.distance - CELL_DEPTH:
+                self._rows.pop(0)
+            if not self.on_track(self.x, self.distance):
                 self.state = State.OVER
                 self.steering = 0.0
                 self.accumulator = 0.0

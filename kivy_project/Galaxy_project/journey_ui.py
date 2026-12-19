@@ -16,7 +16,7 @@ from kivy.uix.slider import Slider
 from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
 
-from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD
+from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
 from journey_storage import SaveData
 from journey_audio import Audio
 
@@ -143,32 +143,33 @@ class FlightView(Widget):
             if self.flight:
                 Color(*accent, .18)
                 Line(points=(ox, horizon, ox+w, horizon), width=1)
-                # Receding guide grid and a continuous path ribbon.
-                for gx in range(-5, 6):
-                    a, b = project(0, gx), project(LOOKAHEAD, gx)
-                    Line(points=(*a, *b), width=.65)
-                for k in range(20):
-                    z = k * 3 - distance % 3
-                    if z >= 0:
-                        Line(points=(*project(z, -6), *project(z, 6)), width=.65)
+                # All tiles and grid lines share the same world coordinates.
+                # Clip only the near/far visible part of a row; never move its
+                # lateral edges away from the underlying grid.
+                rows = self.engine.visible_rows()
+                grid_left, grid_right = -MAX_LANE-3, MAX_LANE+4
+                for column in range(grid_left, grid_right+1):
+                    x = cell_left(column)
+                    Line(points=(*project(0, x), *project(LOOKAHEAD, x)), width=.65)
+                for row in rows:
+                    z = row.index * CELL_DEPTH - distance
+                    if 0 <= z <= LOOKAHEAD:
+                        Line(points=(*project(z, cell_left(grid_left)),
+                                     *project(z, cell_left(grid_right))), width=.65)
 
-                edges = []
-                z_values = [i * LOOKAHEAD / 36 for i in range(37)]
-                for z in z_values:
-                    center = self.engine.path_x(distance + z)
-                    edges.append((project(z, center-self.engine.half_width),
-                                  project(z, center+self.engine.half_width)))
-                for i in range(35, -1, -1):
-                    left, right = edges[i]
-                    nleft, nright = edges[i+1]
-                    Color(*accent, .16 + .10*(i % 3 == 0))
-                    Quad(points=(*left, *right, *nright, *nleft))
-                    Color(*accent, .7)
-                    Line(points=(*left, *nleft), width=1.45)
-                    Line(points=(*right, *nright), width=1.45)
-                    if i % 3 == 0:
-                        Color(*accent, .38)
-                        Line(points=(*left, *right), width=.7)
+                for row in reversed(rows):
+                    for column in row.columns:
+                        x0, world_z0, x1, world_z1 = cell_world_bounds(column, row.index)
+                        z0 = max(0., world_z0 - distance)
+                        z1 = min(LOOKAHEAD, world_z1 - distance)
+                        if z1 <= z0:
+                            continue
+                        corners = (*project(z0, x0), *project(z0, x1),
+                                   *project(z1, x1), *project(z1, x0))
+                        Color(*accent, .24)
+                        Quad(points=corners)
+                        Color(*accent, .58)
+                        Line(points=(*corners, *corners[:2]), width=1.1)
 
                 # Player's ship sits exactly on the collision test plane.
                 cx, cy = project(0, self.engine.x)
