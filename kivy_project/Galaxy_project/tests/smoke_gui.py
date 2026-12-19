@@ -12,6 +12,7 @@ from main import GalaxyJourneyApp
 from kivy.clock import Clock
 from kivy.core.window import Window
 from journey_engine import State, SECTORS
+from journey_ui import background_texture
 
 
 def run():
@@ -31,6 +32,12 @@ def run():
 
         def go_home():
             assert app.page == "home"
+            for sector in SECTORS:
+                texture = background_texture(sector)
+                assert texture is not None and tuple(texture.size) == (1672, 941)
+            app.show_home()
+
+        def home():
             capture("home")
             app.show_settings()
 
@@ -93,7 +100,7 @@ def run():
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, settings, sectors, flight, pause, over, finish, beginner))
+        actions = iter((go_home, home, settings, sectors, flight, pause, over, finish, beginner))
         failure = []
 
         def step(_dt):

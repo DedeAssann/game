@@ -1,11 +1,12 @@
 """Kivy presentation and input for Galaxy Journey 1.0."""
 from math import sin
 from pathlib import Path
-import random
 
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
+from kivy.core.image import Image as CoreImage
+from kivy.logger import Logger
 from kivy.graphics import Color, Ellipse, Line, Quad, Rectangle, RoundedRectangle, Triangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
@@ -17,19 +18,22 @@ from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
 
 from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
+from journey_art import background_path, cover_tex_coords
 from journey_storage import SaveData
 from journey_audio import Audio
 
 WHITE = (.90, .95, 1, 1)
 MUTED = (.58, .72, .85, 1)
 CYAN = (.36, .86, 1, 1)
+DARK = (.025, .045, .082, .91)
+_ART_CACHE = {}
 
 
 def label(text, size=17, color=WHITE, **kwargs):
     return Label(text=text, font_size=sp(size), color=color, **kwargs)
 
 
-def panel(widget, rgba=(.035, .065, .12, .94), radius=16, stroke=(.22, .42, .58, .65)):
+def panel(widget, rgba=DARK, radius=12, stroke=(.22, .42, .58, .55)):
     with widget.canvas.before:
         Color(*rgba)
         back = RoundedRectangle(pos=widget.pos, size=widget.size, radius=[dp(radius)])
@@ -43,22 +47,81 @@ def panel(widget, rgba=(.035, .065, .12, .94), radius=16, stroke=(.22, .42, .58,
     return widget
 
 
-def button(text, callback, accent=CYAN, **kwargs):
-    bg = kwargs.pop("background_color", (.08, .15, .24, .98))
-    widget = Button(text=text, font_size=sp(17), bold=True, color=accent,
+def background_texture(sector):
+    """Lazy cache of seven approved image objects; missing files have a safe fallback."""
+    if sector.name not in _ART_CACHE:
+        try:
+            path = background_path(sector.name)
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            _ART_CACHE[sector.name] = CoreImage(str(path))
+        except Exception as exc:
+            Logger.warning(f"Galaxy: Background {sector.name} unavailable: {exc}")
+            _ART_CACHE[sector.name] = None
+    image = _ART_CACHE[sector.name]
+    return image.texture if image else None
+
+
+def button(text, callback, accent=CYAN, primary=False, **kwargs):
+    bg = kwargs.pop("background_color", (.065, .115, .18, .95))
+    if primary:
+        bg = (*accent[:3], .96)
+    widget = Button(text=text, font_size=sp(kwargs.pop("text_size_sp", 16)),
+                    bold=True, color=(.02,.06,.10,1) if primary else accent,
                     background_normal="", background_down="",
-                    background_color=bg, **kwargs)
+                    background_color=(0,0,0,0), **kwargs)
+    with widget.canvas.before:
+        fill = Color(*bg)
+        shape = RoundedRectangle(pos=widget.pos, size=widget.size, radius=[dp(8)])
+        Color(*accent[:3], .5)
+        outline = Line(rounded_rectangle=(*widget.pos,*widget.size,dp(8)),width=1)
+    def sync(*_):
+        shape.pos, shape.size = widget.pos, widget.size
+        outline.rounded_rectangle = (*widget.pos,*widget.size,dp(8))
+        fill.rgba = tuple(min(1., v+.10) for v in bg[:3]) + (bg[3],) if widget.state == "down" else bg
+    widget.bind(pos=sync,size=sync,state=sync)
     widget.bind(on_release=lambda *_: callback())
     return widget
 
 
+def sector_card(sector, best, callback):
+    """An image-backed sector selector, with a readable information band."""
+    widget = Button(text=f"[b]{sector.name.upper()}[/b]\n"
+                         f"[size=12sp]{sector.description}[/size]\n"
+                         f"[size=11sp]BEST  {best:05d}[/size]",
+                    font_size=sp(16), markup=True, halign="left", valign="bottom",
+                    color=WHITE, background_normal="", background_down="",
+                    background_color=(0,0,0,0), padding=(dp(10),dp(8)))
+    texture = background_texture(sector)
+    with widget.canvas.before:
+        Color(*sector.sky,1)
+        fallback = RoundedRectangle(radius=[dp(10)])
+        Color(1,1,1,1)
+        art = RoundedRectangle(texture=texture, radius=[dp(10)]) if texture else None
+        shade = Color(.02,.035,.065,.75)
+        band = RoundedRectangle(radius=[dp(10)])
+        Color(*sector.accent,.7)
+        outline = Line(width=1.2)
+    def sync(*_):
+        fallback.pos, fallback.size = widget.pos, widget.size
+        if art:
+            art.pos, art.size = widget.pos, widget.size
+            art.tex_coords = cover_tex_coords(texture.size, widget.size,texture.tex_coords)
+        band.pos = widget.pos
+        band.size = (widget.width,min(widget.height,dp(65)))
+        outline.rounded_rectangle = (*widget.pos,*widget.size,dp(10))
+        widget.text_size = (max(0,widget.width-dp(20)),max(0,widget.height-dp(16)))
+        shade.a = .88 if widget.state == "down" else .75
+    widget.bind(pos=sync,size=sync,state=sync)
+    widget.bind(on_release=lambda *_:callback())
+    sync()
+    return widget
+
+
 class FlightView(Widget):
-    """Procedural starfield, sector planet and a projected 3D-like corridor."""
+    """Approved sector artwork with a projected, grid-aligned flight corridor."""
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        rng = random.Random(360)
-        self.stars = [(rng.random(), rng.random(), rng.uniform(.7, 2.2), rng.random())
-                      for _ in range(145)]
         self.engine = Journey()
         self.flight = False
         self.bind(size=lambda *_: self.draw(), pos=lambda *_: self.draw())
@@ -81,67 +144,18 @@ class FlightView(Widget):
         with self.canvas:
             Color(*sector.sky, 1)
             Rectangle(pos=self.pos, size=self.size)
-            for i in range(16):
-                Color(*accent, .012 + .002 * i)
-                Rectangle(pos=(ox, oy + h*i/16), size=(w, h/16 + 1))
-            for sx, sy, radius, phase in self.stars:
-                Color(.82, .91, 1, .32 + .55 * phase)
-                Ellipse(pos=(ox + sx*w, oy + sy*h), size=(radius, radius))
-
-            planet_x, planet_y = ox + .79*w, oy + .72*h
-            radius = min(w, h) * .155
-            for i in range(7, 0, -1):
-                Color(*accent, .017)
-                ring = radius * (1 + i*.12)
-                Ellipse(pos=(planet_x-ring, planet_y-ring), size=(2*ring, 2*ring))
-            Color(*sector.planet, 1)
-            Ellipse(pos=(planet_x-radius, planet_y-radius), size=(2*radius, 2*radius))
-            Color(*accent, .22)
-            Ellipse(pos=(planet_x-radius*.81, planet_y-radius*.54),
-                    size=(radius*1.3, radius*1.5))
-            Color(*accent, .33)
-            Line(ellipse=(planet_x-radius*1.55, planet_y-radius*.30,
-                          radius*3.1, radius*.6), width=1.05)
-
-            # Sector-specific procedural motifs make each route recognizable.
-            if sector.name == "Pebble":
-                for i in range(13):
-                    x = ox + w*((i*.173+.13)%1)
-                    y = horizon + h*(.08 + ((i*.137)%1)*.34)
-                    r = min(w,h)*(.008 + (i%4)*.009)
-                    Color(.42,.34,.27,.68)
-                    Triangle(points=(x-r,y-r*.4,x+r*.35,y+r,x+r,y-r*.65))
-                    Color(.74,.59,.42,.3)
-                    Line(points=(x-r,y-r*.4,x+r*.35,y+r,x+r,y-r*.65,x-r,y-r*.4),width=1)
-            elif sector.name == "Network":
-                Color(*accent,.23)
-                for i in range(12):
-                    x = ox + w*((i*.17+.06)%1)
-                    y = horizon+h*(.08+((i*.31)%1)*.36)
-                    nx = ox + w*(((i+1)*.17+.06)%1)
-                    ny = horizon+h*(.08+(((i+1)*.31)%1)*.36)
-                    Line(points=(x,y,nx,ny),width=.9)
-                    Ellipse(pos=(x-2,y-2),size=(4,4))
-            elif sector.name == "Triangulo-P":
-                Color(*accent,.19)
-                for i in range(4):
-                    x = ox + w*(.14+i*.18)
-                    y = horizon+h*(.15+(i%2)*.14)
-                    r = h*.09
-                    Line(points=(x-r,y-r,x,y+r,x+r,y-r,x-r,y-r),width=1.3)
-            elif sector.name in ("Galaxy","E-Fire"):
-                for i in range(8):
-                    Color(*accent,.035)
-                    Ellipse(pos=(ox+w*(.08+i*.08),horizon+h*(.05+(i%3)*.035)),
-                            size=(w*.3,h*.31))
-            elif sector.name == "White Dwarf":
-                Color(*accent,.35)
-                for i in range(3):
-                    r = radius*(1.15+i*.17)
-                    Line(circle=(planet_x,planet_y,r),width=.65)
+            texture = background_texture(sector)
+            if texture:
+                Color(1,1,1,1)
+                Rectangle(pos=self.pos, size=self.size, texture=texture,
+                          tex_coords=cover_tex_coords(texture.size,self.size,texture.tex_coords))
+            if self.flight:
+                # The artwork stays undistorted and the lower flight area remains readable.
+                Color(.015,.025,.05,.22)
+                Rectangle(pos=self.pos,size=(w,h*.52))
 
             if self.flight:
-                Color(*accent, .18)
+                Color(*accent, .26)
                 Line(points=(ox, horizon, ox+w, horizon), width=1)
                 # All tiles and grid lines share the same world coordinates.
                 # Clip only the near/far visible part of a row; never move its
@@ -166,10 +180,10 @@ class FlightView(Widget):
                             continue
                         corners = (*project(z0, x0), *project(z0, x1),
                                    *project(z1, x1), *project(z1, x0))
-                        Color(*accent, .24)
+                        Color(*accent, .33)
                         Quad(points=corners)
-                        Color(*accent, .58)
-                        Line(points=(*corners, *corners[:2]), width=1.1)
+                        Color(*accent, .92)
+                        Line(points=(*corners, *corners[:2]), width=1.35)
 
                 # Player's ship sits exactly on the collision test plane.
                 cx, cy = project(0, self.engine.x)
@@ -248,43 +262,40 @@ class GalaxyJourneyApp(App):
     def show_home(self):
         self.audio.playing(False)
         self.view.engine = Journey(self.sector, self.settings["difficulty"])
-        outer, card = self.screen_panel(.58, .63)
-        card.add_widget(label("G A L A X Y", 44, CYAN, bold=True))
-        card.add_widget(label("J O U R N E Y", 22, bold=True))
-        card.add_widget(label("Follow the corridor. Survive the stars.", 16, MUTED))
-        card.add_widget(button("SELECT SECTOR", self.show_sectors))
-        row = BoxLayout(spacing=dp(10))
+        outer = FloatLayout()
+        card = BoxLayout(orientation="vertical", spacing=dp(10), padding=dp(20),
+                         size_hint=(.44,.69),pos_hint={"x":.046,"center_y":.5})
+        panel(card, (.025,.045,.082,.92), 16, (.30,.62,.86,.55))
+        outer.add_widget(card)
+        card.add_widget(label("GALAXY", 49, CYAN, bold=True))
+        card.add_widget(label("J O U R N E Y", 23, WHITE, bold=True))
+        card.add_widget(label("Follow the corridor. Survive the stars.", 14, MUTED))
+        card.add_widget(button("SELECT SECTOR", self.show_sectors, primary=True))
+        row = BoxLayout(spacing=dp(9))
         row.add_widget(button("SETTINGS", self.show_settings))
         row.add_widget(button("EXIT", self.stop))
         card.add_widget(row)
-        card.add_widget(label("ARROWS / A Q D to steer   |   ESC to pause", 14, MUTED))
+        card.add_widget(label("ARROWS / A Q D  |  ESC PAUSE", 13, MUTED))
         self.replace_overlay("home", outer)
 
     def show_sectors(self):
         self.audio.playing(False)
-        outer, card = self.screen_panel(.90, .88)
-        header = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(12))
-        header.add_widget(label("SELECT SECTOR", 27, CYAN, bold=True))
-        header.add_widget(button("BACK", self.show_home, size_hint_x=.23))
+        outer, card = self.screen_panel(.94, .94)
+        card.spacing=dp(10)
+        card.padding=dp(16)
+        header = BoxLayout(size_hint_y=None,height=dp(42),spacing=dp(8))
+        header.add_widget(label("SELECT SECTOR", 26, CYAN, bold=True))
+        header.add_widget(label(self.settings["difficulty"].upper(), 14, MUTED,size_hint_x=.4))
+        header.add_widget(button("BACK", self.show_home, size_hint_x=.25))
         card.add_widget(header)
-        grid = BoxLayout(orientation="vertical", spacing=dp(10))
+        grid = BoxLayout(orientation="vertical",spacing=dp(9))
         for sectors in (SECTORS[:4], SECTORS[4:]):
-            row = BoxLayout(spacing=dp(10))
+            row = BoxLayout(spacing=dp(9))
             for sector in sectors:
                 best = self.save_data.best(sector.name, self.settings["difficulty"])
-                tile = button(
-                    f"[b]{sector.name.upper()}[/b]\n\n"
-                    f"[size=13sp]{sector.description}[/size]\n"
-                    f"[size=12sp]BEST  {best:05d}[/size]",
-                    lambda s=sector: self.choose(s),
-                    accent=(*sector.accent, 1), background_color=(0,0,0,0),
-                    markup=True, halign="center", valign="middle")
-                panel(tile, (*sector.sky, .95), 12, (*sector.accent, .5))
-                row.add_widget(tile)
+                row.add_widget(sector_card(sector,best,lambda s=sector:self.choose(s)))
             grid.add_widget(row)
         card.add_widget(grid)
-        card.add_widget(label(f"DIFFICULTY   {self.settings['difficulty'].upper()}",
-                              15, MUTED, size_hint_y=None, height=dp(26)))
         self.replace_overlay("sectors", outer)
 
     def choose(self, sector):
@@ -303,19 +314,24 @@ class GalaxyJourneyApp(App):
 
     def show_flight(self):
         outer = FloatLayout()
-        top = BoxLayout(size_hint=(.96,.14), pos_hint={"center_x":.5,"top":.99}, spacing=dp(7))
+        accent = (*self.sector.accent,1)
+        top = BoxLayout(size_hint=(.95,None), height=dp(68),
+                        pos_hint={"center_x":.5,"top":.985},spacing=dp(10),padding=dp(7))
+        panel(top,(.025,.045,.08,.82),9,(*self.sector.accent,.50))
         self.hud = {}
         for key, title in (("score","SCORE"), ("sector","SECTOR"), ("speed","VELOCITY"), ("best","RECORD")):
-            metric = BoxLayout(orientation="vertical", padding=dp(4))
-            panel(metric, (.025,.055,.10,.82), 10, (*self.sector.accent,.35))
-            metric.add_widget(label(title, 12, MUTED))
-            self.hud[key] = label("", 21, WHITE, bold=True)
+            metric = BoxLayout(orientation="vertical",padding=(dp(2),dp(1)),spacing=dp(1))
+            metric.add_widget(label(title, 11, MUTED,size_hint_y=.35))
+            self.hud[key] = label("", 21 if key!="sector" else 17,
+                                  accent if key=="score" else WHITE,bold=True)
             metric.add_widget(self.hud[key])
             top.add_widget(metric)
-        top.add_widget(button("II", self.pause_run, size_hint_x=.45, accent=(*self.sector.accent,1)))
+        top.add_widget(button("II", self.pause_run, size_hint_x=None,width=dp(55),
+                              accent=accent,primary=False,text_size_sp=20))
         outer.add_widget(top)
-        outer.add_widget(label("LEFT / A / Q     STEER     D / RIGHT     |     ESC PAUSE", 13, MUTED,
-                               size_hint=(1,.045), pos_hint={"center_x":.5,"y":0}))
+        controls = label("LEFT / A / Q    STEER    D / RIGHT  |  ESC PAUSE", 12, MUTED,
+                         size_hint=(1,None),height=dp(23),pos_hint={"center_x":.5,"y":0})
+        outer.add_widget(controls)
         self.replace_overlay("flight", outer, True)
         self.update_hud()
 
@@ -334,7 +350,7 @@ class GalaxyJourneyApp(App):
         self.audio.playing(False)
         outer, card = self.screen_panel(.46,.51)
         card.add_widget(label("PAUSED", 35, CYAN, bold=True))
-        card.add_widget(button("RESUME", self.resume_run))
+        card.add_widget(button("RESUME", self.resume_run, primary=True))
         card.add_widget(button("RESTART", self.start_run))
         card.add_widget(button("SECTOR MENU", self.show_sectors))
         self.replace_overlay("pause", outer, True)
@@ -359,12 +375,12 @@ class GalaxyJourneyApp(App):
                               17, MUTED))
         if self.save_data.error:
             card.add_widget(label("Record stored for this session only", 13, MUTED))
-        card.add_widget(button("RETRY", self.start_run))
+        card.add_widget(button("RETRY", self.start_run,primary=True))
         card.add_widget(button("SECTOR MENU", self.show_sectors))
         self.replace_overlay("over", outer, True)
 
     def show_settings(self):
-        outer, card = self.screen_panel(.72,.79)
+        outer, card = self.screen_panel(.83,.88)
         card.add_widget(label("FLIGHT SETTINGS", 30, CYAN, bold=True))
         card.add_widget(label("DIFFICULTY", 15, MUTED))
         row = BoxLayout(spacing=dp(5))
@@ -387,7 +403,7 @@ class GalaxyJourneyApp(App):
         card.add_widget(label("Scores are stored locally for each sector and difficulty.", 14, MUTED))
         bottom = BoxLayout(spacing=dp(10))
         bottom.add_widget(button("RESET RECORDS", self.confirm_reset, accent=(1,.65,.6,1)))
-        bottom.add_widget(button("BACK TO HOME", self.show_home))
+        bottom.add_widget(button("BACK TO HOME", self.show_home,primary=True))
         card.add_widget(bottom)
         self.replace_overlay("settings", outer)
 

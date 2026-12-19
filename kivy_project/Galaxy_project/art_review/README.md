@@ -1,6 +1,6 @@
 # Galaxy Journey — candidate backgrounds
 
-**Review only — not loaded by the current game.**
+**Approved — review originals preserved here; the runtime loads the identical copies in [assets/backgrounds](../assets/backgrounds/).**
 
 Seven new AI-generated illustrations inspired by the themes and palettes of the
 historical sector wallpapers, with new compositions. The lower area is quieter
@@ -8,7 +8,7 @@ and darker to improve foreground track contrast. All candidates are 1672 × 941
 (approximately 16:9), exported as high-quality JPEGs. Historical images are
 unchanged; their provenance and redistribution rights remain unverified.
 
-Review each image before integrating it into gameplay or menus.
+The seven images have been approved for gameplay and menus.
 
 | Sector | Historical reference | Candidate |
 |---|---|---|

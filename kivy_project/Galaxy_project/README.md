@@ -4,7 +4,7 @@ A standalone desktop space arcade game built with Python and Kivy. Guide your sh
 through an endless procedurally generated tile corridor, discover seven sectors,
 and beat your own records.
 
-![Flight view](docs/flight.png)
+![Flight view](docs/flight.jpg)
 
 ## Run
 
@@ -49,7 +49,9 @@ and turn frequency. The four difficulty levels affect speed and turn frequency,
 not corridor width. Every straight row is one cell wide; a turn uses exactly
 two adjacent cells. Records are separate for each sector and difficulty.
 
-![Sector selection](docs/sectors.png)
+![Sector selection](docs/sectors.jpg)
+
+![Home screen](docs/home.jpg)
 
 ## Features
 
@@ -59,8 +61,9 @@ two adjacent cells. Records are separate for each sector and difficulty.
   turns include a connecting cell. Collision uses the same occupied cells.
 - Pause, retry, keyboard controls, local records and adjustable sound.
 - Fullscreen or windowed desktop display; no external API or account.
-- Procedurally drawn backgrounds and original synthesized ambient audio/audio
-  cues, generated locally. No old images, fonts or recordings loaded at runtime.
+- Seven approved AI-generated sector backgrounds, with aspect-preserving cover
+  cropping and lower-area shading during flight. Original synthesized ambient
+  audio and cues. No historical images, fonts or recordings loaded at runtime.
 - Local settings in the OS-specific Kivy application data directory
   (`journey-v1.json`). Factory personal information is not read or collected;
   old scores are not automatically migrated.
@@ -78,7 +81,7 @@ Linux headless OpenGL smoke test (SDL2 offscreen driver, silent audio):
 SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/smoke_gui.py
 ```
 
-The smoke test opens Kivy, navigates the screens, changes settings, starts a run,
+The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
 steers, pauses, resumes, crashes, checks the saved record, retries and resizes.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
 
@@ -91,6 +94,9 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `main.py`: entry point
 - `journey_engine.py`: pure Python physics, procedural routes and states
 - `journey_ui.py`: Kivy renderer, input and navigation
+- `journey_art.py`: sector image mapping and aspect-preserving texture coordinates
+- `assets/backgrounds/`: approved active JPEG backgrounds
+- `art_review/`: preserved review candidates and historical reference mapping
 - `journey_storage.py`: robust JSON settings and records
 - `journey_audio.py`: original synthesized sound
 
