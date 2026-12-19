@@ -67,6 +67,27 @@ Holding a steering key ramps up lateral velocity; releasing it brakes smoothly.
 The available lateral speed increases with forward speed to keep turns reachable.
 Pause freezes the full movement state and restart clears it.
 
+### Progressive route difficulty
+
+The HUD displays one of five distance-based stages. At each stage the probability
+of a turn in an eligible row increases toward the selected difficulty's cap
+(60% Beginner, 75% Intermediate, 87% Advanced, 95% Expert). These are probabilities
+for eligible rows, not proportions of all rows: each turn is followed by at least
+one straight row. At stage one the previous sector-specific chance is retained.
+
+| Stage | Starts at distance (u) | Fraction of turn-probability increase |
+| --- | ---: | ---: |
+| 1 | 0 | 0% |
+| 2 | 120 | 25% |
+| 3 | 300 | 50% |
+| 4 | 600 | 75% |
+| 5 | 1000 | 100% |
+
+Each generated row uses its own world distance, so seeded routes do not change
+when the renderer looks farther ahead. Already-generated tiles stay fixed,
+all cells are grid-aligned, and straight corridors are one tile wide.
+Forward acceleration and lateral controls remain unchanged.
+
 ### Score and records
 
 The current scoring rules are:
@@ -87,7 +108,8 @@ Results are stored atomically in the existing save file, with separate
 versioned leaderboards. Previous distance-only records remain archived and
 visible separately; they are not converted to the new formula. Reset Records
 clears only the current scoring season, not archived records. All records are
-local, not online. The route generator is unchanged.
+local, not online. The score formula and saved records remain unchanged by the
+progressive route update, although denser routes change the scoring conditions.
 
 ![Sector selection](docs/sectors.jpg)
 
@@ -105,6 +127,8 @@ local, not online. The route generator is unchanged.
   turns include a connecting cell. Collision uses the same occupied cells.
 - Pause, retry, keyboard controls, local records and adjustable sound.
 - Fullscreen or windowed desktop display; no external API or account.
+- Translucent glass menus, buttons, filters, cards and dialog with tinted
+  reflections; no real-time blur or additional artwork required.
 - Seven approved AI-generated sector backgrounds, with aspect-preserving cover
   cropping and lower-area shading during flight. Original synthesized ambient
   audio and cues. No historical images, fonts or recordings loaded at runtime.
@@ -126,7 +150,7 @@ SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/smoke_gui.py
 ```
 
 Unit tests include a digital-input test pilot at cruise speed across all sectors,
-difficulties and multiple route seeds. This verifies simulated reachability rather
+difficulties and multiple route seeds, continuing through stage 5. This verifies simulated reachability rather
 than human reaction time. The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
 steers, pauses, resumes, crashes, checks the saved record and record filters, retries and resizes.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
@@ -140,6 +164,8 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `main.py`: entry point
 - `journey_engine.py`: pure Python simulation, procedural routes and states
 - `journey_motion.py`: tunable forward acceleration and lateral flight dynamics
+- `journey_progression.py`: distance-based route stage rules
+- `journey_glass.py`: reusable translucent surface and reflection graphics
 - `journey_score.py`: versioned score calculation and run results
 - `journey_ui.py`: Kivy renderer, input and navigation
 - `journey_art.py`: sector image mapping and aspect-preserving texture coordinates

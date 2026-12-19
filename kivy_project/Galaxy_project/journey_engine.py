@@ -5,6 +5,7 @@ import math
 import random
 
 from journey_score import RunScore
+from journey_progression import stage_at, turn_probability
 from journey_motion import FLIGHT_PROFILES, forward_speed, lateral_speed_limit, lateral_step
 
 
@@ -137,9 +138,17 @@ class Journey:
         return .5 * CELL_WIDTH * self.corridor_tiles
 
     @property
+    def stage(self):
+        return stage_at(self.distance)
+
+    @property
     def turn_chance(self):
+        return self.turn_chance_at(self.distance)
+
+    def turn_chance_at(self, distance):
         _, width_factor = DIFFICULTIES[self.difficulty]
-        return min(.85, .42 * self.sector.bend / (width_factor * self.sector.width))
+        base = min(.85, .42 * self.sector.bend / (width_factor * self.sector.width))
+        return turn_probability(base, self.difficulty, distance)
 
     def _extend(self, end):
         target = math.floor(max(0., end) / CELL_DEPTH)
@@ -149,8 +158,11 @@ class Journey:
             choices = [d for d in (-1, 1)
                        if -MAX_LANE <= lane + d <= MAX_LANE]
             # Avoid consecutive turns: the following row is a stable target.
+            # Use the generated row's world distance, not player time or renderer
+            # lookahead, so the same seed always produces the same route.
+            chance = self.turn_chance_at((prev.index + 1) * CELL_DEPTH)
             delta = (self.rng.choice(choices) if choices and prev.entry == prev.exit
-                     and self.rng.random() < self.turn_chance else 0)
+                     and self.rng.random() < chance else 0)
             self._rows.append(TileRow(prev.index + 1, lane, lane + delta))
 
     def row_at(self, z):

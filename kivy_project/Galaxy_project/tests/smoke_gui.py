@@ -52,6 +52,12 @@ def run():
 
         def settings():
             capture("settings")
+            app.reset_popup = app.confirm_reset()
+
+        def reset_dialog():
+            capture("reset-dialog")
+            app.reset_popup.dismiss(animation=False)
+            assert app.reset_popup.parent is None
             app.set_difficulty("Expert")
             app.toggle("sfx")
             app.volume(None, .25)
@@ -62,6 +68,7 @@ def run():
             capture("sectors")
             app.choose(SECTORS[4])
             assert app.page == "flight"
+            assert app.hud["stage"].text == "1/5"
 
         def flight():
             capture("flight")
@@ -103,12 +110,21 @@ def run():
 
         def records_full():
             capture("records")
-            app.records_sector.text="Joven"
+            app.records_sector.is_open = True
+
+        def records_dropdown():
+            capture("records-dropdown")
+            app.records_sector._dropdown.select("Joven")
+            assert app.records_sector.text=="Joven"
             app.records_difficulty.text="Beginner"
+
+        def resize_records():
+            assert app.records_sector._dropdown.parent is None
             Window.size = (760,490)
 
         def records_small():
             capture("records-small")
+            assert not app.records_sector.is_open
             app.leave_records()
             assert app.page=="sectors"
             app.start_run()
@@ -133,7 +149,7 @@ def run():
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, home, records_empty, settings, sectors, flight, pause, over, records_full, records_small, finish, beginner))
+        actions = iter((go_home, home, records_empty, settings, reset_dialog, sectors, flight, pause, over, records_full, records_dropdown, resize_records, records_small, finish, beginner))
         failure = []
 
         def step(_dt):

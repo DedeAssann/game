@@ -111,10 +111,11 @@ class MotionTests(unittest.TestCase):
                         e = Journey(sector,difficulty,seed=seed)
                         e.start()
                         e.elapsed = 400.
-                        for _ in range(900):
+                        for _ in range(2400):
                             target = e.path_x(e.distance+e.speed*.07)
                             stop = e.x + e.lateral_velocity*abs(e.lateral_velocity)/(2*LATERAL_BRAKING)
                             error = target-stop
                             steer = 1 if error>.06 else -1 if error<-.06 else 0
                             e.advance(1/20,steer)
                             self.assertIs(e.state,State.RUNNING)
+                        self.assertEqual(e.stage,5)
