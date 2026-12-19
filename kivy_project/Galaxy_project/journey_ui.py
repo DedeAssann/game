@@ -23,14 +23,13 @@ from journey_art import background_path, cover_tex_coords
 from journey_storage import SaveData
 from journey_score import TOP_COUNT, TURN_BONUS
 from journey_audio import Audio
-from journey_glass import glass_surface, sheen_texture, GLASS, GLASS_EDGE
+from journey_glass import glass_surface, sheen_texture
+from journey_theme import (TEXT as WHITE, MUTED, ACCENT, RECORD, GLASS, GLASS_EDGE,
+                           CONTROL, CONTROL_EDGE, REFLECTION, button_palette, sector_ui_accent, sector_edge)
 from journey_progression import STAGE_COUNT
 from journey_effects import (FlightEffects, CRASH_DURATION, speed_ratio, flow_streaks,
                              exhaust_sparks, crash_sparks)
 
-WHITE = (.90, .95, 1, 1)
-MUTED = (.58, .72, .85, 1)
-CYAN = (.36, .86, 1, 1)
 _ART_CACHE = {}
 
 
@@ -58,15 +57,13 @@ def background_texture(sector):
     return image.texture if image else None
 
 
-def button(text, callback, accent=CYAN, primary=False, **kwargs):
-    bg = kwargs.pop("background_color", (.065, .135, .23, .62))
-    if primary:
-        bg = (accent[0]*.35, accent[1]*.45, accent[2]*.49, .76)
+def button(text, callback, accent=None, primary=False, role=None, **kwargs):
+    fill, edge, fg = button_palette(role or ("primary" if primary else "secondary"),accent)
     widget = Button(text=text, font_size=sp(kwargs.pop("text_size_sp", 16)),
-                    bold=True, color=WHITE if primary else (*accent[:3],1),
+                    bold=True, color=fg,
                     background_normal="", background_down="",
                     background_color=(0,0,0,0), **kwargs)
-    glass_surface(widget, bg, 8, (*accent[:3], .83 if primary else .55), interactive=True)
+    glass_surface(widget, fill, 8, edge, interactive=True)
     widget.bind(on_release=lambda *_: callback())
     return widget
 
@@ -77,14 +74,43 @@ class GlassOption(SpinnerOption):
         self.background_normal = self.background_down = ""
         self.background_color = (0,0,0,0)
         self.color = WHITE
-        glass_surface(self, (.035,.085,.16,.96), 7, (.40,.66,.85,.55), interactive=True)
+        glass_surface(self, (.075,.082,.12,.97), 7, CONTROL_EDGE, interactive=True)
 
 
 def glass_spinner(**kwargs):
     widget = Spinner(background_normal="", background_down="", background_color=(0,0,0,0),
                      color=WHITE, font_size=sp(16), option_cls=GlassOption, **kwargs)
-    glass_surface(widget, (.065,.135,.23,.65), 8, (.45,.72,.95,.62), interactive=True)
+    glass_surface(widget, CONTROL, 8, CONTROL_EDGE, interactive=True)
     return widget
+
+
+class GlassSlider(Slider):
+    """Native Slider interaction with the shared silver/lavender palette."""
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.canvas.clear()
+        with self.canvas:
+            Color(*CONTROL_EDGE)
+            self.track = RoundedRectangle(radius=[dp(3)])
+            Color(*ACCENT)
+            self.filled = RoundedRectangle(radius=[dp(3)])
+            Color(*WHITE)
+            self.knob = Ellipse()
+            Color(*ACCENT)
+            self.knob_inner = Ellipse()
+        self.bind(pos=self.sync_glass,size=self.sync_glass,value=self.sync_glass)
+        self.sync_glass()
+
+    def sync_glass(self,*_):
+        left = self.x+self.padding
+        right = self.right-self.padding
+        x,y = self.value_pos
+        self.track.pos = (left,y-dp(2))
+        self.track.size = (max(0,right-left),dp(4))
+        self.filled.pos = self.track.pos
+        self.filled.size = (max(0,x-left),dp(4))
+        self.knob.pos,self.knob.size = (x-dp(8),y-dp(8)),(dp(16),dp(16))
+        self.knob_inner.pos,self.knob_inner.size = (x-dp(5),y-dp(5)),(dp(10),dp(10))
 
 
 def sector_card(sector, best, callback):
@@ -101,11 +127,11 @@ def sector_card(sector, best, callback):
         fallback = RoundedRectangle(radius=[dp(10)])
         Color(1,1,1,1)
         art = RoundedRectangle(texture=texture, radius=[dp(10)]) if texture else None
-        shade = Color(.02,.035,.065,.62)
+        shade = Color(.037,.045,.075,.68)
         band = RoundedRectangle(radius=[dp(10)])
-        Color(.72,.87,1,.75)
+        Color(*REFLECTION[:3], .55)
         shine = RoundedRectangle(texture=sheen_texture(), radius=[dp(10)])
-        Color(*sector.accent,.85)
+        Color(*sector_edge(sector.accent,.78))
         outline = Line(width=1.2)
     def sync(*_):
         fallback.pos, fallback.size = widget.pos, widget.size
@@ -117,7 +143,7 @@ def sector_card(sector, best, callback):
         band.size = (widget.width,min(widget.height,dp(65)))
         outline.rounded_rectangle = (*widget.pos,*widget.size,dp(10))
         widget.text_size = (max(0,widget.width-dp(20)),max(0,widget.height-dp(16)))
-        shade.a = .80 if widget.state == "down" else .65
+        shade.a = .86 if widget.state == "down" else .72
     widget.bind(pos=sync,size=sync,state=sync)
     widget.bind(on_release=lambda *_:callback())
     sync()
@@ -315,9 +341,9 @@ class GalaxyJourneyApp(App):
         outer = FloatLayout()
         card = BoxLayout(orientation="vertical", spacing=dp(10), padding=dp(20),
                          size_hint=(.44,.69),pos_hint={"x":.046,"center_y":.5})
-        panel(card, (.025,.045,.082,.56), 16, (.50,.80,1,.70))
+        panel(card, (.045,.052,.082,.58), 16, (.68,.70,.82,.59))
         outer.add_widget(card)
-        card.add_widget(label("GALAXY", 49, CYAN, bold=True))
+        card.add_widget(label("GALAXY", 49, ACCENT, bold=True))
         card.add_widget(label("J O U R N E Y", 23, WHITE, bold=True))
         card.add_widget(label("Follow the corridor. Survive the stars.", 14, MUTED))
         card.add_widget(button("SELECT SECTOR", self.show_sectors, primary=True))
@@ -335,7 +361,7 @@ class GalaxyJourneyApp(App):
         card.spacing=dp(10)
         card.padding=dp(16)
         header = BoxLayout(size_hint_y=None,height=dp(42),spacing=dp(8))
-        header.add_widget(label("SELECT SECTOR", 26, CYAN, bold=True))
+        header.add_widget(label("SELECT SECTOR", 26, WHITE, bold=True))
         header.add_widget(label(self.settings["difficulty"].upper(), 14, MUTED,size_hint_x=.4))
         header.add_widget(button("RECORDS", lambda: self.show_records(back="sectors"), size_hint_x=.32, text_size_sp=14))
         header.add_widget(button("BACK", self.show_home, size_hint_x=.25))
@@ -356,7 +382,7 @@ class GalaxyJourneyApp(App):
         outer, card = self.screen_panel(.90, .90)
         card.spacing = dp(8)
         header = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(8))
-        header.add_widget(label("FLIGHT RECORDS", 25, CYAN, bold=True))
+        header.add_widget(label("FLIGHT RECORDS", 25, WHITE, bold=True))
         header.add_widget(button("BACK", self.leave_records, size_hint_x=.28))
         card.add_widget(header)
         filters = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(8))
@@ -390,10 +416,10 @@ class GalaxyJourneyApp(App):
         def table_row(values, heading=False, leader=False):
             row = BoxLayout(spacing=dp(4))
             if not heading:
-                panel(row, (.055,.095,.15,.45), 7, (.30,.53,.73,.45))
+                panel(row, (.10,.11,.15,.50), 7, (.58,.61,.72,.34))
             for value, width in zip(values, (.48,1.35,1.1,.85,1.0)):
                 row.add_widget(label(str(value), 12 if heading else 15,
-                                     MUTED if heading else CYAN if leader else WHITE,
+                                     MUTED if heading else RECORD if leader else WHITE,
                                      bold=leader, size_hint_x=width))
             self.records_table.add_widget(row)
 
@@ -428,10 +454,10 @@ class GalaxyJourneyApp(App):
 
     def show_flight(self):
         outer = FloatLayout()
-        accent = (*self.sector.accent,1)
+        accent = sector_ui_accent(self.sector.accent)
         top = BoxLayout(size_hint=(.95,None), height=dp(68),
                         pos_hint={"center_x":.5,"top":.985},spacing=dp(10),padding=dp(7))
-        panel(top,(.025,.045,.08,.66),9,(*self.sector.accent,.65))
+        panel(top,GLASS,9,sector_edge(self.sector.accent))
         self.hud = {}
         for key, title in (("score","SCORE"), ("sector","SECTOR"), ("speed","VELOCITY"), ("stage","STAGE"), ("best","RECORD")):
             metric = BoxLayout(orientation="vertical",padding=(dp(2),dp(1)),spacing=dp(1))
@@ -448,7 +474,7 @@ class GalaxyJourneyApp(App):
         outer.add_widget(top)
         self.stage_notice = label("", 17, WHITE, bold=True, size_hint=(.42,None),
                                   height=dp(38),pos_hint={"center_x":.5,"top":.875},opacity=0)
-        panel(self.stage_notice,(.045,.22,.33,.72),10,(*self.sector.accent,.7))
+        panel(self.stage_notice,(.09,.10,.15,.79),10,sector_edge(self.sector.accent,.82))
         outer.add_widget(self.stage_notice)
         self.turn_notice = label("", 16, (*self.sector.accent,1),bold=True,size_hint=(.22,None),
                                  height=dp(27),pos_hint={"center_x":.68,"y":.13},opacity=0)
@@ -470,7 +496,7 @@ class GalaxyJourneyApp(App):
         live_best = self.engine.score > previous_best
         self.hud["best"].text = f"{max(previous_best,self.engine.score):05d}"
         self.hud["best_title"].text = "NEW BEST" if live_best else "RECORD"
-        self.hud["best"].color = CYAN if live_best else WHITE
+        self.hud["best"].color = RECORD if live_best else WHITE
         effects = self.view.effects
         self.stage_notice.text = f"STAGE {effects.last_stage}  •  ROUTE INTENSITY UP"
         self.stage_notice.opacity = effects.stage_opacity()
@@ -483,7 +509,7 @@ class GalaxyJourneyApp(App):
         self.engine.pause()
         self.audio.playing(False)
         outer, card = self.screen_panel(.46,.51)
-        card.add_widget(label("PAUSED", 35, CYAN, bold=True))
+        card.add_widget(label("PAUSED", 35, WHITE, bold=True))
         card.add_widget(button("RESUME", self.resume_run, primary=True))
         card.add_widget(button("RESTART", self.start_run))
         card.add_widget(button("SECTOR MENU", self.show_sectors))
@@ -505,13 +531,13 @@ class GalaxyJourneyApp(App):
         outer, card = self.screen_panel(.66,.77)
         card.spacing = dp(8)
         result = self.last_result
-        card.add_widget(label("SIGNAL LOST", 30, (*self.sector.accent,1), bold=True))
+        card.add_widget(label("SIGNAL LOST", 30, sector_ui_accent(self.sector.accent), bold=True))
         card.add_widget(label(f"{result.score:05d}", 39, bold=True))
         card.add_widget(label(f"{result.distance:.1f} u  |  {result.turns} TURNS  |  {result.duration:.1f} s", 15))
         card.add_widget(label(f"DISTANCE {result.distance_points}  +  TURN BONUS {result.turn_points}", 13, MUTED))
         card.add_widget(label("NEW RECORD" if self.new_record else
                               f"RECORD  {self.save_data.best(self.sector.name,self.engine.difficulty):05d}",
-                              17, MUTED))
+                              17, RECORD if self.new_record else MUTED))
         if self.save_data.error:
             card.add_widget(label("Record stored for this session only", 13, MUTED))
         card.add_widget(button("RETRY", self.start_run,primary=True))
@@ -531,29 +557,27 @@ class GalaxyJourneyApp(App):
 
     def show_settings(self):
         outer, card = self.screen_panel(.83,.88)
-        card.add_widget(label("FLIGHT SETTINGS", 30, CYAN, bold=True))
+        card.add_widget(label("FLIGHT SETTINGS", 30, WHITE, bold=True))
         card.add_widget(label("DIFFICULTY", 15, MUTED))
         row = BoxLayout(spacing=dp(5))
         for difficulty in DIFFICULTIES:
             row.add_widget(button(difficulty, lambda value=difficulty: self.set_difficulty(value),
-                                  accent=CYAN if difficulty == self.settings["difficulty"] else MUTED,
-                                  background_color=(.12,.34,.46,.78) if difficulty == self.settings["difficulty"]
-                                  else (.08,.15,.24,.55)))
+                                  role="selected" if difficulty == self.settings["difficulty"] else "secondary"))
         card.add_widget(row)
         row = BoxLayout(spacing=dp(8))
         for key, title in (("music","MUSIC"), ("sfx","SFX"), ("fullscreen","FULLSCREEN")):
             row.add_widget(button(f"{title} {'ON' if self.settings[key] else 'OFF'}",
-                                  lambda item=key: self.toggle(item)))
+                                  lambda item=key: self.toggle(item),
+                                  role="selected" if self.settings[key] else "secondary"))
         card.add_widget(row)
         card.add_widget(label("MASTER VOLUME", 15, MUTED))
-        slider = Slider(min=0,max=1,value=self.settings["volume"], step=.05,
-                        value_track=True, value_track_color=CYAN)
+        slider = GlassSlider(min=0,max=1,value=self.settings["volume"], step=.05)
         slider.bind(value=self.volume)
         slider.bind(on_touch_up=lambda *_: self.save_data.save())
         card.add_widget(slider)
         card.add_widget(label("Top 5 scores saved locally per sector and difficulty.", 14, MUTED))
         bottom = BoxLayout(spacing=dp(10))
-        bottom.add_widget(button("RESET RECORDS", self.confirm_reset, accent=(1,.65,.6,1)))
+        bottom.add_widget(button("RESET RECORDS", self.confirm_reset, role="danger"))
         bottom.add_widget(button("BACK TO HOME", self.show_home,primary=True))
         card.add_widget(bottom)
         self.replace_overlay("settings", outer)
@@ -562,7 +586,7 @@ class GalaxyJourneyApp(App):
         layout = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(10))
         popup = Popup(title="", content=layout, size_hint=(.60,.39), separator_height=0,
                       background="", background_color=(0,0,0,0), overlay_color=(.015,.025,.055,.65))
-        panel(layout, (.035,.075,.14,.85), 12)
+        panel(layout, (.055,.06,.10,.90), 12)
         layout.add_widget(label("RESET CURRENT LEADERBOARDS?", 19, WHITE, bold=True))
         layout.add_widget(label("Archived legacy records will be kept.", 15, MUTED))
         buttons = BoxLayout(spacing=dp(10))
@@ -570,7 +594,7 @@ class GalaxyJourneyApp(App):
         def reset():
             self.save_data.reset_current_records()
             popup.dismiss()
-        buttons.add_widget(button("RESET", reset, accent=(1,.65,.6,1)))
+        buttons.add_widget(button("RESET", reset, role="danger"))
         layout.add_widget(buttons)
         popup.open()
         return popup

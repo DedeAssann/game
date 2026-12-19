@@ -3,8 +3,7 @@ from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.graphics.texture import Texture
 from kivy.metrics import dp
 
-GLASS = (.025, .055, .105, .62)
-GLASS_EDGE = (.52, .78, 1, .60)
+from journey_theme import GLASS, GLASS_EDGE, REFLECTION
 _SHEEN = None
 _RELOAD_SHEEN = None
 
@@ -16,7 +15,7 @@ def sheen_texture():
         pixels = bytearray()
         for i in range(128):
             y = 1 - i / 127
-            alpha = .012 + .13 * y**3 + .04 * max(0., 1 - abs(y-.88)/.12)
+            alpha = .010 + .105 * y**3 + .025 * max(0., 1 - abs(y-.88)/.12)
             pixels.extend((255, 255, 255, int(alpha * 255)))
         _SHEEN = Texture.create(size=(1,128), colorfmt="rgba")
         buffer = bytes(pixels)
@@ -36,7 +35,7 @@ def glass_surface(widget, rgba=GLASS, radius=12, stroke=GLASS_EDGE, interactive=
     with widget.canvas.before:
         fill = Color(*rgba)
         back = RoundedRectangle(radius=[dp(radius)])
-        reflection_color = Color(.72,.87,1,1)
+        reflection_color = Color(*REFLECTION)
         reflection = RoundedRectangle(texture=sheen_texture(), radius=[dp(radius)])
         edge = Color(*stroke)
         border = Line(width=1.15)

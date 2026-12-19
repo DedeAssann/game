@@ -33,6 +33,29 @@ locked-down Windows machine, installation can also be run with
 `.venv\Scripts\python.exe main.py`, without activating the environment.
 A working graphical environment and OpenGL support are required.
 
+## Portable desktop build
+
+On Windows (PowerShell, from the project directory):
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe build_release.py --gui-test
+```
+
+The native build creates `dist/GalaxyJourney-1.0-windows-x64.zip` and its
+SHA-256 checksum on 64-bit Windows. Extract the entire archive and launch
+`GalaxyJourney.exe`; keep the accompanying `_internal` directory. No separate
+Python installation is required on the target machine. The package is unsigned,
+so local security policy may restrict execution. This is a portable directory,
+not an installer. A supported graphics driver is still required.
+
+On Linux, use the same build script from the activated environment. The Linux
+native package has passed the bundled asset, audio, simulation and GUI checks.
+The Windows build requires native Windows validation. Use `--verify-bundle`
+on the executable for a headless self-check and `--self-test` for an isolated
+graphical check. See [release notes](RELEASE_NOTES.md).
+
 ## Controls
 
 | Key / action | Effect |
@@ -146,14 +169,17 @@ progressive route update, although denser routes change the scoring conditions.
   turns include a connecting cell. Collision uses the same occupied cells.
 - Pause, retry, keyboard controls, local records and adjustable sound.
 - Fullscreen or windowed desktop display; no external API or account.
-- Translucent glass menus, buttons, filters, cards and dialog with tinted
-  reflections; no real-time blur or additional artwork required.
+- Translucent midnight-glass menus, neutral graphite controls, silver labels,
+  muted lavender primary actions and selected states; coral for destructive
+  actions and gold for records. Sector accents remain prominent in flight.
 - Seven approved AI-generated sector backgrounds, with aspect-preserving cover
   cropping and lower-area shading during flight. Original synthesized ambient
   audio and cues. No historical images, fonts or recordings loaded at runtime.
 - Local settings in the OS-specific Kivy application data directory
   (`journey-v1.json`). No personal information is collected; distance-only
   records from earlier v1 builds are retained as an archive.
+
+![Flight settings](docs/settings.jpg)
 
 ## Tests
 
@@ -177,6 +203,17 @@ validate WAV data, loop seams, volume and mute controls with a fake playback bac
 The headless GUI test uses dummy audio rather than physical speakers.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
 
+### Rendering diagnostic
+
+```bash
+SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/bench_render.py
+```
+
+In the Linux software-rendered test environment, one 300-frame sample measured
+17.9 render callbacks/s, median CPU update time 2.12 ms and p95 2.91 ms.
+This is a diagnostic of this environment, not a hardware-accelerated FPS
+guarantee. Check smoothness on the target Windows device.
+
 ## Project history
 
 The original tutorial-era Kivy project is kept in `legacy_main.py`, with its
@@ -187,6 +224,7 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `journey_engine.py`: pure Python simulation, procedural routes and states
 - `journey_motion.py`: tunable forward acceleration and lateral flight dynamics
 - `journey_progression.py`: distance-based route stage rules
+- `journey_theme.py`: semantic UI color palette
 - `journey_glass.py`: reusable translucent surface and reflection graphics
 - `journey_score.py`: versioned score calculation and run results
 - `journey_ui.py`: Kivy renderer, input and navigation
@@ -197,9 +235,11 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `journey_effects.py`: presentation-only particles and event timing
 - `journey_sound.py`: original PCM synthesis and cache validation
 - `journey_audio.py`: mixer and playback lifecycle
+- `journey_release.py`: bundle integrity and isolated runtime diagnostics
+- `GalaxyJourney.spec`, `build_release.py`: native portable build recipe
 
 Old assets and learning resources remain in the repository as historical material.
 Their provenance and redistribution rights have not been audited. They are not
-used by the new runtime; review them before publishing a distributable package.
-Android packaging, online features, localization and binary installers are
-outside this desktop release.
+used by the new runtime or included in the portable distribution. Review
+third-party dependency notices before public redistribution. Android packaging,
+online features, localization and signed installers are outside this desktop release.
