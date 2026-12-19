@@ -4,6 +4,7 @@ from enum import Enum
 import math
 import random
 
+from journey_score import RunScore
 from journey_motion import FLIGHT_PROFILES, forward_speed, lateral_speed_limit, lateral_step
 
 
@@ -96,12 +97,17 @@ class Journey:
         self.lateral_velocity = 0.0
         self.elapsed = 0.0
         self.accumulator = 0.0
+        self.run_score = RunScore()
         self._rows = [TileRow(i, 0, 0) for i in range(3)]
         self._extend(LOOKAHEAD)
 
     @property
     def score(self):
-        return int(self.distance * 10)
+        return self.result.score
+
+    @property
+    def result(self):
+        return self.run_score.result
 
     @property
     def initial_speed(self):
@@ -199,6 +205,7 @@ class Journey:
         self.accumulator += min(dt, .25)
         while self.accumulator + 1e-10 >= STEP and self.state is State.RUNNING:
             self.accumulator = max(0., self.accumulator - STEP)
+            previous_row = int(self.distance / CELL_DEPTH)
             previous_speed = self.speed
             self.elapsed += STEP
             speed = self.speed
@@ -214,3 +221,11 @@ class Journey:
                 self.steering = 0.0
                 self.lateral_velocity = 0.0
                 self.accumulator = 0.0
+            else:
+                # A turn is only awarded when the following row is safely entered.
+                turns = 0
+                next_row = int(self.distance / CELL_DEPTH)
+                for index in range(previous_row, next_row):
+                    row = self.row_at(index * CELL_DEPTH)
+                    turns += row.entry != row.exit
+                self.run_score.advance(self.distance, self.elapsed, turns)

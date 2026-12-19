@@ -43,7 +43,7 @@ A working graphical environment and OpenGL support are required.
 | Enter / Space after a crash | Retry |
 | Touch or mouse hold on left/right half | Steer |
 
-Stay within the glowing corridor. Score tracks distance, and forward velocity
+Stay within the glowing corridor. Score rewards distance and completed turns, and forward velocity
 increases smoothly with active flight time toward a sector-specific cruise limit. Each of the seven sectors has its own palette, speed,
 and turn frequency. The four difficulty levels affect speed and turn frequency,
 not corridor width. Every straight row is one cell wide; a turn uses exactly
@@ -67,13 +67,35 @@ Holding a steering key ramps up lateral velocity; releasing it brakes smoothly.
 The available lateral speed increases with forward speed to keep turns reachable.
 Pause freezes the full movement state and restart clears it.
 
-The score formula (distance × 10), record storage and route generator are
-unchanged. Existing records are preserved; their difficulty is not directly
-comparable across the old and new motion tuning.
+### Score and records
+
+The current scoring rules are:
+
+- 10 points per world unit travelled successfully (rounded down to an integer).
+- 20 bonus points per turn row completed, only when the next row is entered safely.
+- No points for paused time or the step that causes a collision; restarting clears
+  the current run. Only completed runs (crashes) enter the leaderboard.
+
+For example, 150 units and 12 completed turns give 1,740 points. More curved
+routes can award more points for equal distance; separate sector and difficulty
+leaderboards avoid mixing different profiles. The HUD shows the live best
+and the game-over screen breaks down distance, turns, time and points.
+
+The Records screen shows the five highest positive scores for each of the 28
+sector/difficulty combinations, ordered by score (earlier entries win ties).
+Results are stored atomically in the existing save file, with separate
+versioned leaderboards. Previous distance-only records remain archived and
+visible separately; they are not converted to the new formula. Reset Records
+clears only the current scoring season, not archived records. All records are
+local, not online. The route generator is unchanged.
 
 ![Sector selection](docs/sectors.jpg)
 
 ![Home screen](docs/home.jpg)
+
+![Flight records (example scores from the GUI smoke test)](docs/records.jpg)
+
+![End-of-run score breakdown](docs/over.jpg)
 
 ## Features
 
@@ -87,8 +109,8 @@ comparable across the old and new motion tuning.
   cropping and lower-area shading during flight. Original synthesized ambient
   audio and cues. No historical images, fonts or recordings loaded at runtime.
 - Local settings in the OS-specific Kivy application data directory
-  (`journey-v1.json`). Factory personal information is not read or collected;
-  old scores are not automatically migrated.
+  (`journey-v1.json`). No personal information is collected; distance-only
+  records from earlier v1 builds are retained as an archive.
 
 ## Tests
 
@@ -106,7 +128,7 @@ SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/smoke_gui.py
 Unit tests include a digital-input test pilot at cruise speed across all sectors,
 difficulties and multiple route seeds. This verifies simulated reachability rather
 than human reaction time. The smoke test opens Kivy, verifies all seven textures, navigates the screens, changes settings, starts a run,
-steers, pauses, resumes, crashes, checks the saved record, retries and resizes.
+steers, pauses, resumes, crashes, checks the saved record and record filters, retries and resizes.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
 
 ## Project history
@@ -118,6 +140,7 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `main.py`: entry point
 - `journey_engine.py`: pure Python simulation, procedural routes and states
 - `journey_motion.py`: tunable forward acceleration and lateral flight dynamics
+- `journey_score.py`: versioned score calculation and run results
 - `journey_ui.py`: Kivy renderer, input and navigation
 - `journey_art.py`: sector image mapping and aspect-preserving texture coordinates
 - `assets/backgrounds/`: approved active JPEG backgrounds

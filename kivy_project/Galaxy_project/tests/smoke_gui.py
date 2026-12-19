@@ -13,6 +13,8 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from journey_engine import State, SECTORS
 from journey_ui import background_texture
+from journey_score import RunResult
+from journey_storage import SaveData
 
 
 def run():
@@ -39,6 +41,13 @@ def run():
 
         def home():
             capture("home")
+            app.show_records()
+            assert app.page == "records"
+
+        def records_empty():
+            capture("records-empty")
+            app.leave_records()
+            assert app.page == "home"
             app.show_settings()
 
         def settings():
@@ -61,6 +70,8 @@ def run():
             app.tick(1/60)
             app.key_up(None, 276)
             assert app.engine.x < x
+            assert app.hud["best"].text == app.hud["score"].text
+            assert app.hud["best_title"].text == "NEW BEST"
             app.pause_run()
             assert app.engine.state is State.PAUSED
 
@@ -78,6 +89,28 @@ def run():
         def over():
             capture("over")
             assert app.save_data.best("White Dwarf", "Expert") > 0
+            saved=app.save_data.leaderboard("White Dwarf","Expert")
+            assert len(saved)==1
+            assert saved[0]==app.engine.result
+            app.show_over()
+            assert app.save_data.leaderboard("White Dwarf","Expert")==saved
+            assert SaveData(app.save_data.path).leaderboard("White Dwarf","Expert")==saved
+            app.save_data.record_run("White Dwarf","Expert",RunResult(1440,9,15000))
+            app.save_data.record_run("White Dwarf","Expert",RunResult(750,4,8500))
+            app.show_records(back="sectors")
+            assert app.page=="records"
+            assert app.records_sector.text=="White Dwarf"
+
+        def records_full():
+            capture("records")
+            app.records_sector.text="Joven"
+            app.records_difficulty.text="Beginner"
+            Window.size = (760,490)
+
+        def records_small():
+            capture("records-small")
+            app.leave_records()
+            assert app.page=="sectors"
             app.start_run()
             assert app.engine.score == 0
             app.pause_run()
@@ -100,7 +133,7 @@ def run():
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, home, settings, sectors, flight, pause, over, finish, beginner))
+        actions = iter((go_home, home, records_empty, settings, sectors, flight, pause, over, records_full, records_small, finish, beginner))
         failure = []
 
         def step(_dt):

@@ -14,12 +14,14 @@ from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
 from kivy.uix.slider import Slider
+from kivy.uix.spinner import Spinner
 from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
 
 from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
 from journey_art import background_path, cover_tex_coords
 from journey_storage import SaveData
+from journey_score import TOP_COUNT
 from journey_audio import Audio
 
 WHITE = (.90, .95, 1, 1)
@@ -223,7 +225,7 @@ class GalaxyJourneyApp(App):
         self.page = ""
         self.hud = None
         self.recorded = False
-        self.last_score = 0
+        self.last_result = None
         self.new_record = False
         Window.bind(on_key_down=self.key_down, on_key_up=self.key_up,
                     on_focus=self.on_focus)
@@ -272,8 +274,9 @@ class GalaxyJourneyApp(App):
         card.add_widget(label("Follow the corridor. Survive the stars.", 14, MUTED))
         card.add_widget(button("SELECT SECTOR", self.show_sectors, primary=True))
         row = BoxLayout(spacing=dp(9))
-        row.add_widget(button("SETTINGS", self.show_settings))
-        row.add_widget(button("EXIT", self.stop))
+        row.add_widget(button("RECORDS", self.show_records, text_size_sp=14))
+        row.add_widget(button("SETTINGS", self.show_settings, text_size_sp=14))
+        row.add_widget(button("EXIT", self.stop, text_size_sp=14))
         card.add_widget(row)
         card.add_widget(label("ARROWS / A Q D  |  ESC PAUSE", 13, MUTED))
         self.replace_overlay("home", outer)
@@ -286,6 +289,7 @@ class GalaxyJourneyApp(App):
         header = BoxLayout(size_hint_y=None,height=dp(42),spacing=dp(8))
         header.add_widget(label("SELECT SECTOR", 26, CYAN, bold=True))
         header.add_widget(label(self.settings["difficulty"].upper(), 14, MUTED,size_hint_x=.4))
+        header.add_widget(button("RECORDS", lambda: self.show_records(back="sectors"), size_hint_x=.32, text_size_sp=14))
         header.add_widget(button("BACK", self.show_home, size_hint_x=.25))
         card.add_widget(header)
         grid = BoxLayout(orientation="vertical",spacing=dp(9))
@@ -298,6 +302,69 @@ class GalaxyJourneyApp(App):
         card.add_widget(grid)
         self.replace_overlay("sectors", outer)
 
+    def show_records(self, back="home"):
+        self.audio.playing(False)
+        self.records_back = back
+        outer, card = self.screen_panel(.90, .90)
+        card.spacing = dp(8)
+        header = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(8))
+        header.add_widget(label("FLIGHT RECORDS", 25, CYAN, bold=True))
+        header.add_widget(button("BACK", self.leave_records, size_hint_x=.28))
+        card.add_widget(header)
+        filters = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(8))
+        self.records_sector = Spinner(text=self.sector.name, values=tuple(s.name for s in SECTORS),
+                                      background_normal="", background_color=(.08,.16,.24,1),
+                                      color=WHITE, font_size=sp(16))
+        self.records_difficulty = Spinner(text=self.settings["difficulty"], values=tuple(DIFFICULTIES),
+                                          background_normal="", background_color=(.08,.16,.24,1),
+                                          color=WHITE, font_size=sp(16))
+        filters.add_widget(label("SECTOR", 12, MUTED, size_hint_x=.32))
+        filters.add_widget(self.records_sector)
+        filters.add_widget(label("DIFFICULTY", 12, MUTED, size_hint_x=.40))
+        filters.add_widget(self.records_difficulty)
+        card.add_widget(filters)
+        self.records_table = BoxLayout(orientation="vertical", spacing=dp(4))
+        card.add_widget(self.records_table)
+        self.records_legacy = label("", 13, MUTED, size_hint_y=None, height=dp(25))
+        card.add_widget(self.records_legacy)
+        self.records_sector.bind(text=lambda *_: self.refresh_records())
+        self.records_difficulty.bind(text=lambda *_: self.refresh_records())
+        self.refresh_records()
+        self.replace_overlay("records", outer)
+
+    def leave_records(self):
+        if self.records_back == "sectors":
+            self.show_sectors()
+        else:
+            self.show_home()
+
+    def refresh_records(self):
+        sector, difficulty = self.records_sector.text, self.records_difficulty.text
+        entries = self.save_data.leaderboard(sector, difficulty)
+        self.records_table.clear_widgets()
+
+        def table_row(values, heading=False, leader=False):
+            row = BoxLayout(spacing=dp(4))
+            if not heading:
+                panel(row, (.055,.095,.15,.65), 7, (.20,.37,.53,.35))
+            for value, width in zip(values, (.48,1.35,1.1,.85,1.0)):
+                row.add_widget(label(str(value), 12 if heading else 15,
+                                     MUTED if heading else CYAN if leader else WHITE,
+                                     bold=leader, size_hint_x=width))
+            self.records_table.add_widget(row)
+
+        table_row(("RANK","SCORE","DISTANCE","TURNS","TIME"), heading=True)
+        for i in range(TOP_COUNT):
+            if i < len(entries):
+                result = entries[i]
+                table_row((i+1, f"{result.score:05d}", f"{result.distance:.1f} u",
+                           result.turns, f"{result.duration:.1f} s"), leader=i==0)
+            else:
+                table_row((i+1, "—", "—", "—", "—"))
+        legacy = self.save_data.legacy_best(sector, difficulty)
+        self.records_legacy.text = (f"LEGACY DISTANCE-ONLY RECORD: {legacy:05d}  |  Archived separately"
+                                    if legacy else "10 points per unit + 20 per completed turn")
+
     def choose(self, sector):
         self.sector = sector
         self.view.engine = Journey(sector, self.settings["difficulty"])
@@ -308,6 +375,7 @@ class GalaxyJourneyApp(App):
         self.engine.start()
         self.recorded = False
         self.new_record = False
+        self.last_result = None
         self.audio.playing(True)
         self.audio.effect("start")
         self.show_flight()
@@ -321,7 +389,10 @@ class GalaxyJourneyApp(App):
         self.hud = {}
         for key, title in (("score","SCORE"), ("sector","SECTOR"), ("speed","VELOCITY"), ("best","RECORD")):
             metric = BoxLayout(orientation="vertical",padding=(dp(2),dp(1)),spacing=dp(1))
-            metric.add_widget(label(title, 11, MUTED,size_hint_y=.35))
+            metric_title = label(title, 11, MUTED,size_hint_y=.35)
+            metric.add_widget(metric_title)
+            if key == "best":
+                self.hud["best_title"] = metric_title
             self.hud[key] = label("", 21 if key!="sector" else 17,
                                   accent if key=="score" else WHITE,bold=True)
             metric.add_widget(self.hud[key])
@@ -341,7 +412,11 @@ class GalaxyJourneyApp(App):
         self.hud["score"].text = f"{self.engine.score:05d}"
         self.hud["sector"].text = self.sector.name.upper()
         self.hud["speed"].text = f"{self.engine.speed:.1f} u/s"
-        self.hud["best"].text = f"{self.save_data.best(self.sector.name,self.engine.difficulty):05d}"
+        previous_best = self.save_data.best(self.sector.name, self.engine.difficulty)
+        live_best = self.engine.score > previous_best
+        self.hud["best"].text = f"{max(previous_best,self.engine.score):05d}"
+        self.hud["best_title"].text = "NEW BEST" if live_best else "RECORD"
+        self.hud["best"].color = CYAN if live_best else WHITE
 
     def pause_run(self):
         if self.engine.state is not State.RUNNING:
@@ -362,21 +437,28 @@ class GalaxyJourneyApp(App):
 
     def show_over(self):
         if not self.recorded:
-            self.last_score = self.engine.score
-            self.new_record = self.save_data.record(self.sector.name, self.engine.difficulty, self.last_score)
+            self.last_result = self.engine.result
+            self.new_record = self.save_data.record_run(self.sector.name, self.engine.difficulty, self.last_result)
             self.recorded = True
         self.audio.playing(False)
         self.audio.effect("over")
-        outer, card = self.screen_panel(.52,.61)
-        card.add_widget(label("SIGNAL LOST", 35, (*self.sector.accent,1), bold=True))
-        card.add_widget(label(f"{self.last_score:05d}", 41, bold=True))
+        outer, card = self.screen_panel(.66,.77)
+        card.spacing = dp(8)
+        result = self.last_result
+        card.add_widget(label("SIGNAL LOST", 30, (*self.sector.accent,1), bold=True))
+        card.add_widget(label(f"{result.score:05d}", 39, bold=True))
+        card.add_widget(label(f"{result.distance:.1f} u  |  {result.turns} TURNS  |  {result.duration:.1f} s", 15))
+        card.add_widget(label(f"DISTANCE {result.distance_points}  +  TURN BONUS {result.turn_points}", 13, MUTED))
         card.add_widget(label("NEW RECORD" if self.new_record else
                               f"RECORD  {self.save_data.best(self.sector.name,self.engine.difficulty):05d}",
                               17, MUTED))
         if self.save_data.error:
             card.add_widget(label("Record stored for this session only", 13, MUTED))
         card.add_widget(button("RETRY", self.start_run,primary=True))
-        card.add_widget(button("SECTOR MENU", self.show_sectors))
+        actions = BoxLayout(spacing=dp(8))
+        actions.add_widget(button("RECORDS", lambda: self.show_records(back="sectors")))
+        actions.add_widget(button("SECTOR MENU", self.show_sectors))
+        card.add_widget(actions)
         self.replace_overlay("over", outer, True)
 
     def show_settings(self):
@@ -400,7 +482,7 @@ class GalaxyJourneyApp(App):
         slider.bind(value=self.volume)
         slider.bind(on_touch_up=lambda *_: self.save_data.save())
         card.add_widget(slider)
-        card.add_widget(label("Scores are stored locally for each sector and difficulty.", 14, MUTED))
+        card.add_widget(label("Top 5 scores saved locally per sector and difficulty.", 14, MUTED))
         bottom = BoxLayout(spacing=dp(10))
         bottom.add_widget(button("RESET RECORDS", self.confirm_reset, accent=(1,.65,.6,1)))
         bottom.add_widget(button("BACK TO HOME", self.show_home,primary=True))
@@ -409,13 +491,12 @@ class GalaxyJourneyApp(App):
 
     def confirm_reset(self):
         layout = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(10))
-        popup = Popup(title="Reset all local scores?", content=layout, size_hint=(.52,.38))
-        layout.add_widget(label("This cannot be undone.", 15, MUTED))
+        popup = Popup(title="Reset current leaderboards?", content=layout, size_hint=(.52,.38))
+        layout.add_widget(label("Archived legacy records will be kept.", 15, MUTED))
         buttons = BoxLayout(spacing=dp(10))
         buttons.add_widget(button("CANCEL", popup.dismiss))
         def reset():
-            self.settings["records"].clear()
-            self.save_data.save()
+            self.save_data.reset_current_records()
             popup.dismiss()
         buttons.add_widget(button("RESET", reset, accent=(1,.65,.6,1)))
         layout.add_widget(buttons)
@@ -456,6 +537,8 @@ class GalaxyJourneyApp(App):
                 self.pause_run()
             elif self.page == "pause":
                 self.resume_run()
+            elif self.page == "records":
+                self.leave_records()
             elif self.page in ("sectors","settings"):
                 self.show_home()
             elif self.page == "over":
