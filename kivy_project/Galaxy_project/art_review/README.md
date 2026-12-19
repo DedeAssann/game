@@ -44,6 +44,6 @@ The seven images have been approved for gameplay and menus.
 ## Ship model concepts
 
 [Four Kivy-rendered silhouettes](ship-concepts.jpg): A Aurora, B Vega, C Orion, D Eclipse.
-These are original presentation-only meshes defined in `journey_ship.py` and
-are not loaded by the current flight renderer. The owner will choose one before
-integration. The current ship and collision model remain unchanged.
+These are original presentation-only meshes defined in `journey_ship.py`.
+The owner selected B — Vega for the active flight renderer. The remaining
+three are review-only. The existing collision model remains unchanged.

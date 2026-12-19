@@ -98,6 +98,11 @@ def run():
             assert app.engine.distance == 0
             finish_countdown()
 
+        def after_launch():
+            for _ in range(3):
+                app.tick(.25)
+            assert not app.countdown.text
+
         def flight():
             capture("flight")
             x = app.engine.x
@@ -233,7 +238,7 @@ def run():
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, home, profile_empty, records_empty, settings, reset_dialog, sectors, countdown, flight, pause, turn, stage, crash, crash_visible, over, profile_full, records_full, records_dropdown, resize_records, records_small, finish, beginner))
+        actions = iter((go_home, home, profile_empty, records_empty, settings, reset_dialog, sectors, countdown, after_launch, flight, pause, turn, stage, crash, crash_visible, over, profile_full, records_full, records_dropdown, resize_records, records_small, finish, beginner))
         failure = []
 
         def step(_dt):

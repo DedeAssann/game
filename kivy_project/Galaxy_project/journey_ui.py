@@ -1,5 +1,4 @@
 """Kivy presentation and input for Galaxy Journey 1.0."""
-from math import sin
 from pathlib import Path
 
 from kivy.app import App
@@ -8,7 +7,7 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.core.image import Image as CoreImage
 from kivy.logger import Logger
-from kivy.graphics import Color, Ellipse, Line, Quad, Rectangle, RoundedRectangle, Triangle
+from kivy.graphics import Color, Ellipse, Line, Quad, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -31,7 +30,8 @@ from journey_theme import (TEXT as WHITE, MUTED, ACCENT, RECORD, GLASS, GLASS_ED
                            CONTROL, CONTROL_EDGE, REFLECTION, button_palette, sector_ui_accent, sector_edge)
 from journey_progression import STAGE_COUNT
 from journey_effects import (FlightEffects, CRASH_DURATION, speed_ratio, flow_streaks,
-                             exhaust_sparks, crash_sparks)
+                             crash_sparks)
+from journey_ship import draw_vega
 
 _ART_CACHE = {}
 
@@ -235,34 +235,10 @@ class FlightView(Widget):
                 # Player's ship sits exactly on the collision test plane.
                 cx, cy = project(0, self.engine.x)
                 s = min(w, h) * .041
-                bank = self.engine.bank * s * .25
                 age = self.effects.crash_age
                 if age is None:
-                    flicker = .90+.10*sin(self.engine.elapsed*38)
-                    # Layered plume: colored halo, bright core and drifting exhaust.
-                    flame = s*(.56+.86*intensity)*flicker
-                    Color(*accent,.19)
-                    Triangle(points=(cx-s*.38,cy-s*.32,cx+s*.38,cy-s*.32,
-                                     cx-bank*.6,cy-s*.4-flame*1.35))
-                    Color(*accent,.65)
-                    Triangle(points=(cx-s*.19,cy-s*.32,cx+s*.19,cy-s*.32,
-                                     cx-bank*.4,cy-s*.35-flame))
-                    Color(.93,.98,1,.84)
-                    Triangle(points=(cx-s*.10,cy-s*.31,cx+s*.10,cy-s*.31,
-                                     cx,cy-s*.34-flame*.54))
-                    for spark in (() if self.reduced_effects else exhaust_sparks(self.engine.elapsed,intensity,self.engine.bank)):
-                        x,y = cx+spark.x*s,cy+spark.y*s
-                        r=spark.size*s
-                        Color(*accent,spark.alpha*.22)
-                        Ellipse(pos=(x-r*1.5,y-r*1.5),size=(r*3,r*3))
-                        Color(.91,.97,1,spark.alpha*.85)
-                        Ellipse(pos=(x-r*.5,y-r*.5),size=(r,r))
-                    Color(*accent, .38)
-                    Triangle(points=(cx+bank,cy+s*1.18,cx-s*1.2,cy-s*.48,cx+s*1.2,cy-s*.48))
-                    Color(.86,.95,1,1)
-                    Triangle(points=(cx+bank,cy+s*.95,cx-s*.82,cy-s*.42,cx+s*.82,cy-s*.42))
-                    Color(*accent, 1)
-                    Triangle(points=(cx+bank,cy+s*.65,cx-s*.18,cy-s*.14,cx+s*.18,cy-s*.14))
+                    draw_vega(cx,cy,s,accent,self.engine.bank,self.engine.elapsed,
+                              intensity,reduced=self.reduced_effects)
                 elif age < CRASH_DURATION:
                     t = age/CRASH_DURATION
                     # A local dissolving burst, no full-screen flash or camera shake.

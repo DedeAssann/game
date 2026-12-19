@@ -243,13 +243,22 @@ guarantee. Check smoothness on the target Windows device.
 
 ### Starcraft concept review
 
-Four original Kivy-rendered silhouettes are available for review: Aurora,
-Vega, Orion and Eclipse. They are **not activated in gameplay** pending the
-owner's choice. They share the original collision center, scale and sector tint.
-See the [comparison sheet](art_review/ship-concepts.jpg) or regenerate it with:
+The owner selected **B — Vega**, now the active starcraft in every sector.
+Vega uses swept wings, a silver hull and sector-colored twin thrusters. Its
+visual pose follows lateral velocity (up to 14 degrees of screen tilt), with
+synchronized glowing engine outlets and speed-responsive trails. Reduced
+effects retains the twin exhaust cores and hull without extra particles.
+The collision center, flight dynamics, route and scoring are unchanged.
+
+![Vega banking in Galaxy](docs/vega-left.jpg)
+
+The original four concepts (Aurora, Vega, Orion, Eclipse) are preserved in
+the [comparison sheet](art_review/ship-concepts.jpg). The other three are
+not activated in gameplay. Regenerate the sheet with:
 
 ```bash
 python tests/preview_ships.py
+python tests/preview_vega.py  # live flight captures at actual scale
 ```
 
 ## Project history
@@ -264,7 +273,7 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `journey_progression.py`: distance-based route stage rules
 - `journey_profile.py`: lifetime statistics and achievements
 - `journey_countdown.py`: launch/resume countdown, independent of flight physics
-- `journey_ship.py`: four review-only candidate geometries (the active ship is unchanged)
+- `journey_ship.py`: Vega runtime geometry, bank transform, twin thrusters and preserved alternative concepts
 - `journey_theme.py`: semantic UI color palette
 - `journey_glass.py`: reusable translucent surface and reflection graphics
 - `journey_score.py`: versioned score calculation and run results
