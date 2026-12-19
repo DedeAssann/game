@@ -6,9 +6,10 @@ from pathlib import Path
 import tempfile
 
 from journey_score import RunResult, SCORE_VERSION, TOP_COUNT
+from journey_profile import clean_profile, add_run
 
 DEFAULTS = {"difficulty": "Intermediate", "music": True, "sfx": True,
-            "volume": 0.55, "fullscreen": False}
+            "volume": 0.55, "fullscreen": False, "reduced_effects": False}
 
 
 def _parse_result(raw):
@@ -25,7 +26,7 @@ class SaveData:
     def __init__(self, path):
         self.path = Path(path)
         # Keep the old distance-only records under their original key.
-        self.data = {**DEFAULTS, "records": {}, "leaderboards": {SCORE_VERSION: {}}}
+        self.data = {**DEFAULTS, "records": {}, "leaderboards": {SCORE_VERSION: {}}, "profile": clean_profile(None)}
         self.error = None
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
@@ -33,12 +34,13 @@ class SaveData:
                 return
             if raw.get("difficulty") in ("Beginner", "Intermediate", "Advanced", "Expert"):
                 self.data["difficulty"] = raw["difficulty"]
-            for key in ("music", "sfx", "fullscreen"):
+            for key in ("music", "sfx", "fullscreen", "reduced_effects"):
                 if isinstance(raw.get(key), bool):
                     self.data[key] = raw[key]
             volume = raw.get("volume")
             if type(volume) in (float, int) and 0 <= volume <= 1:
                 self.data["volume"] = volume
+            self.data["profile"] = clean_profile(raw.get("profile"))
             records = raw.get("records")
             if isinstance(records, dict):
                 self.data["records"] = {key: value for key, value in records.items()
@@ -85,7 +87,9 @@ class SaveData:
         entries = sorted((*previous, result), key=lambda item: item.score, reverse=True)[:TOP_COUNT]
         if tuple(entries) != previous:
             self._board[key] = [asdict(item) for item in entries]
-            self.save()
+        # Every positive completed run contributes, even when it misses the top five.
+        add_run(self.data["profile"], result)
+        self.save()
         return new_best
 
     def reset_current_records(self):

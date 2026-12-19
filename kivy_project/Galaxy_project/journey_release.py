@@ -21,6 +21,9 @@ def verify_assets():
 
 def verify_bundle():
     verify_assets()
+    icon = BACKGROUND_DIR.parent/"branding"/"icon.png"
+    if not icon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError("Application icon missing or invalid")
     with tempfile.TemporaryDirectory() as directory:
         for name in DURATIONS:
             path=Path(directory)/(name+".wav")
@@ -52,6 +55,10 @@ def gui_self_test():
                 assert all(tuple(background_texture(s).size)==(1672,941) for s in SECTORS)
                 app.show_sectors()
                 app.choose(SECTORS[0])
+                assert app.countdown.waiting
+                while app.countdown.waiting:
+                    app.tick(.25)
+                assert app.engine.distance==0
                 app.tick(1/60)
                 assert app.engine.state is State.RUNNING and app.engine.distance>0
                 app.pause_run()

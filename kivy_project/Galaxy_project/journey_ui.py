@@ -3,6 +3,7 @@ from math import sin
 from pathlib import Path
 
 from kivy.app import App
+from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.core.image import Image as CoreImage
@@ -21,7 +22,9 @@ from kivy.uix.widget import Widget
 from journey_engine import Journey, State, SECTORS, DIFFICULTIES, LOOKAHEAD, CELL_DEPTH, MAX_LANE, cell_left, cell_world_bounds
 from journey_art import background_path, cover_tex_coords
 from journey_storage import SaveData
-from journey_score import TOP_COUNT, TURN_BONUS
+from journey_score import TOP_COUNT, TURN_BONUS, POINTS_PER_UNIT
+from journey_profile import achievements
+from journey_countdown import Countdown
 from journey_audio import Audio
 from journey_glass import glass_surface, sheen_texture
 from journey_theme import (TEXT as WHITE, MUTED, ACCENT, RECORD, GLASS, GLASS_EDGE,
@@ -157,6 +160,7 @@ class FlightView(Widget):
         self.engine = Journey()
         self.effects = FlightEffects()
         self.flight = False
+        self.reduced_effects = False
         self.bind(size=lambda *_: self.draw(), pos=lambda *_: self.draw())
 
     def draw(self):
@@ -190,7 +194,7 @@ class FlightView(Widget):
             if self.flight:
                 intensity = speed_ratio(self.engine.speed,self.engine.cruise_speed)
                 # Peripheral light streaks convey velocity without hiding the track.
-                if self.effects.crash_age is None:
+                if self.effects.crash_age is None and not self.reduced_effects:
                     for streak in flow_streaks(distance,intensity):
                         x,y = ox+streak.x*w, oy+streak.y*h
                         Color(.76,.88,1,streak.alpha)
@@ -222,8 +226,9 @@ class FlightView(Widget):
                                    *project(z1, x1), *project(z1, x0))
                         Color(*accent, .33)
                         Quad(points=corners)
-                        Color(*accent, .10)
-                        Line(points=(*corners, *corners[:2]), width=3.0)
+                        if not self.reduced_effects:
+                            Color(*accent, .10)
+                            Line(points=(*corners, *corners[:2]), width=3.0)
                         Color(*accent, .92)
                         Line(points=(*corners, *corners[:2]), width=1.35)
 
@@ -245,7 +250,7 @@ class FlightView(Widget):
                     Color(.93,.98,1,.84)
                     Triangle(points=(cx-s*.10,cy-s*.31,cx+s*.10,cy-s*.31,
                                      cx,cy-s*.34-flame*.54))
-                    for spark in exhaust_sparks(self.engine.elapsed,intensity,self.engine.bank):
+                    for spark in (() if self.reduced_effects else exhaust_sparks(self.engine.elapsed,intensity,self.engine.bank)):
                         x,y = cx+spark.x*s,cy+spark.y*s
                         r=spark.size*s
                         Color(*accent,spark.alpha*.22)
@@ -268,7 +273,7 @@ class FlightView(Widget):
                     Line(circle=(cx,cy,radius),width=1.8)
                     Color(.90,.96,1,.28*(1-t)**2)
                     Ellipse(pos=(cx-radius*.55,cy-radius*.55),size=(radius*1.1,radius*1.1))
-                    for spark in crash_sparks(age):
+                    for spark in (() if self.reduced_effects else crash_sparks(age)):
                         r=spark.size*s
                         x,y=cx+spark.x*s,cy+spark.y*s
                         Color(*accent,spark.alpha*.75)
@@ -293,6 +298,8 @@ class GalaxyJourneyApp(App):
         self.touch_direction = {}
         self.root_box = FloatLayout()
         self.view = FlightView()
+        self.view.reduced_effects = self.settings["reduced_effects"]
+        self.countdown = Countdown()
         self.root_box.add_widget(self.view)
         self.overlay = None
         self.page = ""
@@ -308,6 +315,9 @@ class GalaxyJourneyApp(App):
         self.root_box.bind(on_touch_down=self.touch_down, on_touch_up=self.touch_up,
                            on_touch_move=self.touch_move)
         self.show_home()
+        if not self.settings["reduced_effects"]:
+            self.home_title.opacity = .15
+            Animation(opacity=1.,duration=.65,t="out_quad").start(self.home_title)
         self.event = Clock.schedule_interval(self.tick, 1 / 60)
         return self.root_box
 
@@ -317,6 +327,7 @@ class GalaxyJourneyApp(App):
 
     def replace_overlay(self, page, widget, flight=False):
         if self.overlay is not None:
+            Animation.cancel_all(self.overlay)
             self.root_box.remove_widget(self.overlay)
         self.overlay = widget
         self.root_box.add_widget(widget)
@@ -325,6 +336,9 @@ class GalaxyJourneyApp(App):
         self.keys.clear()
         self.touch_direction.clear()
         self.view.draw()
+        if page not in ("flight", "over") and not self.settings["reduced_effects"]:
+            widget.opacity = .25
+            Animation(opacity=1.,duration=.20,t="out_quad").start(widget)
 
     def screen_panel(self, width=.68, height=.77):
         outer = FloatLayout()
@@ -340,15 +354,19 @@ class GalaxyJourneyApp(App):
         self.view.effects.reset()
         outer = FloatLayout()
         card = BoxLayout(orientation="vertical", spacing=dp(10), padding=dp(20),
-                         size_hint=(.44,.69),pos_hint={"x":.046,"center_y":.5})
+                         size_hint=(.48,.76),pos_hint={"x":.046,"center_y":.5})
         panel(card, (.045,.052,.082,.58), 16, (.68,.70,.82,.59))
         outer.add_widget(card)
-        card.add_widget(label("GALAXY", 49, ACCENT, bold=True))
+        self.home_title = label("GALAXY",49,ACCENT,bold=True)
+        card.add_widget(self.home_title)
         card.add_widget(label("J O U R N E Y", 23, WHITE, bold=True))
         card.add_widget(label("Follow the corridor. Survive the stars.", 14, MUTED))
         card.add_widget(button("SELECT SECTOR", self.show_sectors, primary=True))
         row = BoxLayout(spacing=dp(9))
+        row.add_widget(button("PILOT", self.show_profile, text_size_sp=14))
         row.add_widget(button("RECORDS", self.show_records, text_size_sp=14))
+        card.add_widget(row)
+        row = BoxLayout(spacing=dp(9))
         row.add_widget(button("SETTINGS", self.show_settings, text_size_sp=14))
         row.add_widget(button("EXIT", self.stop, text_size_sp=14))
         card.add_widget(row)
@@ -375,6 +393,39 @@ class GalaxyJourneyApp(App):
             grid.add_widget(row)
         card.add_widget(grid)
         self.replace_overlay("sectors", outer)
+
+    def show_profile(self):
+        self.audio.playing(False)
+        outer, card = self.screen_panel(.84,.90)
+        card.spacing = dp(7)
+        header = BoxLayout(size_hint_y=None,height=dp(42),spacing=dp(8))
+        header.add_widget(label("PILOT PROFILE", 25, WHITE, bold=True))
+        header.add_widget(button("BACK", self.show_home, size_hint_x=.28))
+        card.add_widget(header)
+        p = self.settings["profile"]
+        stats = BoxLayout(spacing=dp(8),size_hint_y=None,height=dp(72))
+        for title, value in (("FLIGHTS",p["flights"]),
+                             ("DISTANCE",f'{p["distance_points"]/POINTS_PER_UNIT:,.1f} u'),
+                             ("TURNS",p["turns"]),("BEST",p["best_score"])):
+            tile = BoxLayout(orientation="vertical",spacing=dp(2),padding=dp(6))
+            panel(tile,CONTROL,8,CONTROL_EDGE)
+            tile.add_widget(label(title,11,MUTED))
+            tile.add_widget(label(str(value),18,RECORD if title=="BEST" else WHITE,bold=True))
+            stats.add_widget(tile)
+        card.add_widget(stats)
+        card.add_widget(label("ACHIEVEMENTS",16,WHITE,bold=True,size_hint_y=None,height=dp(26)))
+        for name, value, target, description in achievements(p):
+            row = BoxLayout(spacing=dp(7),padding=(dp(7),dp(2)))
+            panel(row,(.10,.11,.15,.55),7,CONTROL_EDGE)
+            unlocked = value >= target
+            row.add_widget(label(name,15,RECORD if unlocked else WHITE,bold=True,size_hint_x=.32))
+            row.add_widget(label(description,12,MUTED,size_hint_x=.46))
+            row.add_widget(label("UNLOCKED" if unlocked else f"{min(100,int(100*value/target))}%",
+                                 13,RECORD if unlocked else ACCENT,bold=True,size_hint_x=.22))
+            card.add_widget(row)
+        card.add_widget(label("Stats tracked since this update; resetting records keeps pilot progress.",
+                              12,MUTED,size_hint_y=None,height=dp(27)))
+        self.replace_overlay("profile",outer)
 
     def show_records(self, back="home"):
         self.audio.playing(False)
@@ -448,8 +499,8 @@ class GalaxyJourneyApp(App):
         self.recorded = False
         self.new_record = False
         self.last_result = None
-        self.audio.playing(True)
-        self.audio.effect("start")
+        self.audio.playing(False)
+        self.countdown.start()
         self.show_flight()
 
     def show_flight(self):
@@ -482,15 +533,20 @@ class GalaxyJourneyApp(App):
         controls = label("LEFT / A / Q    STEER    D / RIGHT  |  ESC PAUSE", 12, MUTED,
                          size_hint=(1,None),height=dp(23),pos_hint={"center_x":.5,"y":0})
         outer.add_widget(controls)
+        self.countdown_label = label("", 68, WHITE, bold=True,size_hint=(.26,.24),
+                                     pos_hint={"center_x":.5,"center_y":.5})
+        outer.add_widget(self.countdown_label)
         self.replace_overlay("flight", outer, True)
         self.update_hud()
 
     def update_hud(self):
         if self.page != "flight":
             return
+        self.countdown_label.text = self.countdown.text
+        self.countdown_label.opacity = 1 if self.countdown.text else 0
         self.hud["score"].text = f"{self.engine.score:05d}"
         self.hud["sector"].text = self.sector.name.upper()
-        self.hud["speed"].text = f"{self.engine.speed:.1f} u/s"
+        self.hud["speed"].text = "READY" if self.countdown.waiting else f"{self.engine.speed:.1f} u/s"
         self.hud["stage"].text = f"{self.engine.stage}/{STAGE_COUNT}"
         previous_best = self.save_data.best(self.sector.name, self.engine.difficulty)
         live_best = self.engine.score > previous_best
@@ -517,7 +573,8 @@ class GalaxyJourneyApp(App):
 
     def resume_run(self):
         self.engine.resume()
-        self.audio.playing(True)
+        self.audio.playing(False)
+        self.countdown.start()
         self.show_flight()
 
     def show_over(self):
@@ -570,6 +627,9 @@ class GalaxyJourneyApp(App):
                                   lambda item=key: self.toggle(item),
                                   role="selected" if self.settings[key] else "secondary"))
         card.add_widget(row)
+        card.add_widget(button("EFFECTS: " + ("REDUCED" if self.settings["reduced_effects"] else "FULL"),
+                               lambda:self.toggle("reduced_effects"),
+                               role="selected" if self.settings["reduced_effects"] else "secondary"))
         card.add_widget(label("MASTER VOLUME", 15, MUTED))
         slider = GlassSlider(min=0,max=1,value=self.settings["volume"], step=.05)
         slider.bind(value=self.volume)
@@ -608,6 +668,8 @@ class GalaxyJourneyApp(App):
         self.settings[key] = not self.settings[key]
         if key == "fullscreen":
             Window.fullscreen = "auto" if self.settings[key] else False
+        elif key == "reduced_effects":
+            self.view.reduced_effects = self.settings[key]
         self.audio.apply()
         self.save_data.save()
         self.show_settings()
@@ -624,6 +686,14 @@ class GalaxyJourneyApp(App):
             return
         if self.page != "flight":
             return
+        if self.countdown.waiting:
+            ended = self.countdown.update(dt)
+            if ended:
+                self.audio.playing(True)
+                self.audio.effect("start")
+            self.update_hud()
+            return
+        self.countdown.update(dt)
         steer = int(bool(self.keys & {100, 275})) - int(bool(self.keys & {97, 113, 276}))
         if self.touch_direction:
             steer = list(self.touch_direction.values())[-1]
@@ -646,7 +716,7 @@ class GalaxyJourneyApp(App):
                 self.resume_run()
             elif self.page == "records":
                 self.leave_records()
-            elif self.page in ("sectors","settings"):
+            elif self.page in ("sectors","settings","profile"):
                 self.show_home()
             elif self.page == "over":
                 self.show_sectors()

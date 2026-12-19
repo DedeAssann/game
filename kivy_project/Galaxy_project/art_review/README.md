@@ -40,3 +40,10 @@ The seven images have been approved for gameplay and menus.
 
 ## Triangulo-P
 ![Triangulo-P candidate](triangulo-p.jpg)
+
+## Ship model concepts
+
+[Four Kivy-rendered silhouettes](ship-concepts.jpg): A Aurora, B Vega, C Orion, D Eclipse.
+These are original presentation-only meshes defined in `journey_ship.py` and
+are not loaded by the current flight renderer. The owner will choose one before
+integration. The current ship and collision model remain unchanged.

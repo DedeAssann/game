@@ -14,6 +14,7 @@ backgrounds = [root/"assets"/"backgrounds"/name for name in BACKGROUND_FILES.val
 backgrounds.append(root/"assets"/"backgrounds"/"manifest.json")
 datas = [(str(p),"assets/backgrounds") for p in backgrounds]
 datas.append((str(root/"RELEASE_NOTES.md"), "."))
+datas.append((str(root/"assets"/"branding"/"icon.png"),"assets/branding"))
 
 # Retain notices supplied in installed wheel metadata, including native deps.
 names = {"kivy","kivy-garden","kivy-deps-angle","kivy-deps-glew","kivy-deps-sdl2",
@@ -40,7 +41,8 @@ a = Analysis([str(root/"main.py")], pathex=[str(root)], datas=datas,
              hookspath=hookspath(), runtime_hooks=[], **deps)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="GalaxyJourney",
-          debug=False, strip=False, upx=False, console=sys.platform!="win32")
+          debug=False, strip=False, upx=False, console=sys.platform!="win32",
+          icon=str(root/"assets"/"branding"/"icon.ico") if sys.platform=="win32" else None)
 native = []
 if sys.platform=="win32":
     from kivy_deps import sdl2, glew, angle

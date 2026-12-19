@@ -10,6 +10,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from main import GalaxyJourneyApp
 from kivy.clock import Clock
+from kivy.animation import Animation
 from kivy.core.window import Window
 from journey_engine import State, SECTORS, STEP
 from journey_ui import background_texture
@@ -33,6 +34,14 @@ def run():
             if screenshots:
                 Window.screenshot(name=str(Path(screenshots) / (name + ".png")))
 
+        def finish_countdown():
+            distance,score = app.engine.distance,app.engine.score
+            assert app.countdown.waiting
+            while app.countdown.waiting:
+                app.tick(.25)
+            assert app.engine.distance == distance and app.engine.score == score
+            assert app.countdown.text == "GO"
+
         def go_home():
             assert app.page == "home"
             for sector in SECTORS:
@@ -42,6 +51,12 @@ def run():
 
         def home():
             capture("home")
+            app.show_profile()
+            assert app.page == "profile"
+
+        def profile_empty():
+            capture("profile-empty")
+            app.show_home()
             app.show_records()
             assert app.page == "records"
 
@@ -64,6 +79,10 @@ def run():
             assert not app.settings["sfx"]
             app.toggle("sfx")
             assert app.settings["sfx"]
+            app.toggle("reduced_effects")
+            assert app.view.reduced_effects
+            app.toggle("reduced_effects")
+            assert not app.view.reduced_effects
             app.volume(None, .25)
             app.show_home()
             app.show_sectors()
@@ -73,6 +92,11 @@ def run():
             app.choose(SECTORS[4])
             assert app.page == "flight"
             assert app.hud["stage"].text == "1/5"
+
+        def countdown():
+            capture("countdown")
+            assert app.engine.distance == 0
+            finish_countdown()
 
         def flight():
             capture("flight")
@@ -92,6 +116,7 @@ def run():
             app.tick(.2)
             assert app.engine.distance == distance
             app.resume_run()
+            finish_countdown()
             # Simulate the real route through stage two without waiting in real time.
             turns=app.engine.result.turns
             for _ in range(4000):
@@ -149,11 +174,18 @@ def run():
             saved=app.save_data.leaderboard("White Dwarf","Expert")
             assert len(saved)==1
             assert saved[0]==app.engine.result
+            assert app.settings["profile"]["flights"]==1
             app.show_over()
+            assert app.settings["profile"]["flights"]==1
             assert app.save_data.leaderboard("White Dwarf","Expert")==saved
             assert SaveData(app.save_data.path).leaderboard("White Dwarf","Expert")==saved
             app.save_data.record_run("White Dwarf","Expert",RunResult(1440,9,15000))
             app.save_data.record_run("White Dwarf","Expert",RunResult(750,4,8500))
+            app.show_profile()
+            assert app.settings["profile"]["flights"]==3
+
+        def profile_full():
+            capture("profile")
             app.show_records(back="sectors")
             assert app.page=="records"
             assert app.records_sector.text=="White Dwarf"
@@ -195,17 +227,25 @@ def run():
         def beginner():
             assert app.page == "flight"
             assert app.engine.difficulty == "Beginner"
+            finish_countdown()
             assert all(len(row.columns) == 1 + abs(row.exit-row.entry)
                        for row in app.engine.visible_rows())
             capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, home, records_empty, settings, reset_dialog, sectors, flight, pause, turn, stage, crash, crash_visible, over, records_full, records_dropdown, resize_records, records_small, finish, beginner))
+        actions = iter((go_home, home, profile_empty, records_empty, settings, reset_dialog, sectors, countdown, flight, pause, turn, stage, crash, crash_visible, over, profile_full, records_full, records_dropdown, resize_records, records_small, finish, beginner))
         failure = []
 
         def step(_dt):
             try:
                 next(actions)()
+                # Capture stable layouts, not the intermediate menu fade.
+                if app.page not in ("flight","over"):
+                    Animation.cancel_all(app.overlay)
+                    app.overlay.opacity = 1
+                if app.page == "home":
+                    Animation.cancel_all(app.home_title)
+                    app.home_title.opacity = 1
                 Clock.schedule_once(step, .25)
             except StopIteration:
                 app.stop()

@@ -66,7 +66,7 @@ graphical check. See [release notes](RELEASE_NOTES.md).
 | Enter / Space after a crash | Retry |
 | Touch or mouse hold on left/right half | Steer |
 
-Stay within the glowing corridor. Score rewards distance and completed turns, and forward velocity
+A three-second countdown precedes each launch and resume; no distance, score, or flight time advances during it. Stay within the glowing corridor. Score rewards distance and completed turns, and forward velocity
 increases smoothly with active flight time toward a sector-specific cruise limit. Each of the seven sectors has its own palette, speed,
 and turn frequency. The four difficulty levels affect speed and turn frequency,
 not corridor width. Every straight row is one cell wide; a turn uses exactly
@@ -142,6 +142,27 @@ progressive route update, although denser routes change the scoring conditions.
 
 ![End-of-run score breakdown](docs/over.jpg)
 
+### Pilot profile
+
+The home menu now has a Pilot page, with lifetime flights, cumulative distance,
+completed turns, best score, and four achievements (First Flight, Pathfinder,
+Deep Space and Voyager). The totals track every positive completed run from
+this update, even outside the top five. Earlier scoreboards are preserved but
+are not extrapolated into lifetime progress. Reset Records does not clear
+pilot progress. No online account is required.
+
+![Pilot profile](docs/profile.jpg)
+
+### Presentation preferences
+
+The menus fade in and the launch title appears progressively. The **Effects**
+setting switches between full effects and reduced effects. Reduced mode skips
+peripheral speed streaks, exhaust/collision particles, extra route glow and
+menu fades while retaining the route geometry, collision burst core, score,
+timing, countdown, and flight model. This does not change difficulty or scores.
+
+![Launch countdown](docs/countdown.jpg)
+
 ### Flight feedback and sound
 
 - Sector-colored propulsion, exhaust particles, peripheral speed streaks,
@@ -202,6 +223,8 @@ checks the saved record and record filters, retries and resizes. Audio unit test
 validate WAV data, loop seams, volume and mute controls with a fake playback backend.
 The headless GUI test uses dummy audio rather than physical speakers.
 Set `GALAXY_SCREENSHOTS` to an output directory to capture rendered screens.
+The smoke suite also verifies the countdown freeze, pilot stats, deduplicated
+completion handling and reduced-effects preference.
 
 ### Rendering diagnostic
 
@@ -211,8 +234,23 @@ SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy python tests/bench_render.py
 
 In the Linux software-rendered test environment, one 300-frame sample measured
 17.9 render callbacks/s, median CPU update time 2.12 ms and p95 2.91 ms.
-This is a diagnostic of this environment, not a hardware-accelerated FPS
+A later 120-callback comparison on the same kind of software-rendered
+environment measured 17.7 callbacks/s with full effects and 29.5/s with
+reduced effects (median CPU update 1.99 ms vs 0.91 ms). Reproduce with
+`GALAXY_BENCH_FRAMES=120` and set `GALAXY_BENCH_REDUCED=1` for the
+reduced-mode sample. This is diagnostic, not a hardware-accelerated FPS
 guarantee. Check smoothness on the target Windows device.
+
+### Starcraft concept review
+
+Four original Kivy-rendered silhouettes are available for review: Aurora,
+Vega, Orion and Eclipse. They are **not activated in gameplay** pending the
+owner's choice. They share the original collision center, scale and sector tint.
+See the [comparison sheet](art_review/ship-concepts.jpg) or regenerate it with:
+
+```bash
+python tests/preview_ships.py
+```
 
 ## Project history
 
@@ -224,6 +262,9 @@ The new desktop launcher, simulation, graphics and persistence are separated:
 - `journey_engine.py`: pure Python simulation, procedural routes and states
 - `journey_motion.py`: tunable forward acceleration and lateral flight dynamics
 - `journey_progression.py`: distance-based route stage rules
+- `journey_profile.py`: lifetime statistics and achievements
+- `journey_countdown.py`: launch/resume countdown, independent of flight physics
+- `journey_ship.py`: four review-only candidate geometries (the active ship is unchanged)
 - `journey_theme.py`: semantic UI color palette
 - `journey_glass.py`: reusable translucent surface and reflection graphics
 - `journey_score.py`: versioned score calculation and run results

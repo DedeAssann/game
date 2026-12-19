@@ -1,6 +1,7 @@
 """Measure the live Kivy loop with a deterministic test pilot (not a unit test)."""
 from pathlib import Path
 import statistics
+import os
 import sys
 import tempfile
 from time import perf_counter
@@ -26,7 +27,10 @@ def run():
             nonlocal start
             app.event.cancel()
             Window.size=(1200,720)
+            app.view.reduced_effects = os.environ.get('GALAXY_BENCH_REDUCED') == '1'
             app.choose(SECTORS[4])
+            while app.countdown.waiting:
+                app.tick(.25)
             app.engine.seed=15
             app.engine.start()
             app.view.effects.reset()
@@ -45,10 +49,10 @@ def run():
                 app.view.draw()
                 app.update_hud()
                 samples.append(1000*(perf_counter()-begin))
-                if len(samples)>=300:
+                if len(samples)>=int(os.environ.get('GALAXY_BENCH_FRAMES','300')):
                     duration=perf_counter()-start
                     p95=sorted(samples)[int(.95*(len(samples)-1))]
-                    print(f"Frames: {len(samples)} | wall time: {duration:.2f} s | "
+                    print(f"Reduced effects: {app.view.reduced_effects} | Frames: {len(samples)} | wall time: {duration:.2f} s | "
                           f"callback rate: {len(samples)/duration:.1f} fps | "
                           f"CPU update median: {statistics.median(samples):.2f} ms | p95: {p95:.2f} ms")
                     app.stop()

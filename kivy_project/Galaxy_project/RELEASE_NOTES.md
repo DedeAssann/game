@@ -8,7 +8,9 @@ Windows may show a security prompt. Only run builds from sources you trust.
 
 Controls: Left / A / Q and Right / D steer; Esc pauses or resumes.
 Click or hold either half of the playfield for mouse/touch steering.
-Enter or Space retries after a crash.
+Enter or Space retries after a crash. A three-second countdown precedes launch
+and resume. The Pilot page tracks lifetime progress from this update; the
+Effects setting can reduce visual rendering effects without changing gameplay.
 
 Scores and settings live in the per-user Kivy application data directory.
 The application creates its own audio cache there; it does not need network
