@@ -45,8 +45,9 @@ A working graphical environment and OpenGL support are required.
 
 Stay within the glowing corridor. Score tracks distance, and forward velocity
 increases as you progress. Each of the seven sectors has its own palette, speed,
-turn frequency and speed profile. The four difficulty levels affect speed and turn frequency; Beginner
-uses two cells of width instead of one. Records are separate for each sector and difficulty.
+and turn frequency. The four difficulty levels affect speed and turn frequency,
+not corridor width. Every straight row is one cell wide; a turn uses exactly
+two adjacent cells. Records are separate for each sector and difficulty.
 
 ![Sector selection](docs/sectors.png)
 

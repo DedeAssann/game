@@ -49,11 +49,11 @@ class TileRow:
     index: int
     entry: int
     exit: int
-    width: int
 
     @property
     def columns(self):
-        return range(min(self.entry, self.exit), max(self.entry, self.exit) + self.width)
+        # Exactly one cell in a straight row, two only for a one-lane turn.
+        return range(min(self.entry, self.exit), max(self.entry, self.exit) + 1)
 
 
 def cell_left(column):
@@ -70,7 +70,8 @@ class Journey:
     """Seeded 4-connected route of whole grid cells, fixed-step simulation.
 
     A turn includes the previous lane and next lane in the same row, so the
-    route never has diagonal-only connections. Steering is continuous.
+    route never has diagonal-only connections. The width is one cell on every
+    difficulty, including Beginner. Steering is continuous.
     """
     def __init__(self, sector=SECTORS[0], difficulty="Intermediate", seed=None):
         self.sector = sector
@@ -80,7 +81,7 @@ class Journey:
 
     @property
     def corridor_tiles(self):
-        return 2 if self.difficulty == "Beginner" else 1
+        return 1
 
     def lane_center(self, lane):
         return cell_left(lane) + self.half_width
@@ -93,7 +94,7 @@ class Journey:
         self.steering = 0.0
         self.elapsed = 0.0
         self.accumulator = 0.0
-        self._rows = [TileRow(i, 0, 0, self.corridor_tiles) for i in range(3)]
+        self._rows = [TileRow(i, 0, 0) for i in range(3)]
         self._extend(LOOKAHEAD)
 
     @property
@@ -120,12 +121,11 @@ class Journey:
             prev = self._rows[-1]
             lane = prev.exit
             choices = [d for d in (-1, 1)
-                       if -MAX_LANE <= lane + d <= MAX_LANE - self.corridor_tiles + 1]
+                       if -MAX_LANE <= lane + d <= MAX_LANE]
             # Avoid consecutive turns: the following row is a stable target.
             delta = (self.rng.choice(choices) if choices and prev.entry == prev.exit
                      and self.rng.random() < self.turn_chance else 0)
-            self._rows.append(TileRow(prev.index + 1, lane, lane + delta,
-                                      self.corridor_tiles))
+            self._rows.append(TileRow(prev.index + 1, lane, lane + delta))
 
     def row_at(self, z):
         index = math.floor(max(0., z) / CELL_DEPTH)
@@ -150,8 +150,8 @@ class Journey:
 
     def on_track(self, x, z):
         row = self.row_at(z)
-        lo = cell_left(min(row.entry, row.exit))
-        hi = cell_left(max(row.entry, row.exit) + row.width)
+        lo = cell_left(min(row.columns))
+        hi = cell_left(max(row.columns) + 1)
         return lo <= x <= hi
 
     def start(self):

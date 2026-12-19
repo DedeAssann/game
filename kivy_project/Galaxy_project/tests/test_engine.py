@@ -57,7 +57,8 @@ class EngineTests(unittest.TestCase):
     def test_difficulty_and_sector_effects(self):
         easy=Journey(SECTORS[0],"Beginner")
         hard=Journey(SECTORS[0],"Expert")
-        self.assertGreater(easy.half_width,hard.half_width)
+        self.assertEqual(easy.half_width,hard.half_width)
+        self.assertLess(easy.turn_chance,hard.turn_chance)
         self.assertLess(easy.speed,hard.speed)
         self.assertNotEqual(Journey(SECTORS[1]).speed,Journey(SECTORS[0]).speed)
 
@@ -69,8 +70,9 @@ class EngineTests(unittest.TestCase):
                 self.assertTrue(any(r.entry != r.exit for r in rows))
                 for row in rows:
                     self.assertLessEqual(abs(row.entry-row.exit), 1)
+                    self.assertEqual(len(row.columns), 1 if row.entry == row.exit else 2)
                     self.assertEqual(list(row.columns),
-                                     list(range(min(row.entry,row.exit),max(row.entry,row.exit)+row.width)))
+                                     list(range(min(row.entry,row.exit),max(row.entry,row.exit)+1)))
                     self.assertTrue(all(-MAX_LANE <= col <= MAX_LANE for col in row.columns))
                     for col in row.columns:
                         x0,z0,x1,z1 = cell_world_bounds(col,row.index)
@@ -81,6 +83,24 @@ class EngineTests(unittest.TestCase):
                     self.assertEqual(b.index,a.index+1)
                     self.assertEqual(a.exit,b.entry)
                     self.assertTrue(set(a.columns)&set(b.columns))
+
+    def test_single_tile_corridor_all_difficulties(self):
+        for sector in SECTORS:
+            for difficulty in DIFFICULTIES:
+                for seed in range(10):
+                    engine = Journey(sector, difficulty, seed=seed)
+                    self.assertEqual(engine.x, 0)
+                    self.assertEqual(engine.corridor_tiles, 1)
+                    self.assertEqual(engine.half_width, CELL_WIDTH / 2)
+                    rows = engine.visible_rows(0, 1800)
+                    for row in rows:
+                        self.assertEqual(len(row.columns), 1 + abs(row.exit-row.entry))
+                        if row.entry == row.exit:
+                            z = (row.index + .5) * CELL_DEPTH
+                            center = engine.lane_center(row.entry)
+                            self.assertTrue(engine.on_track(center,z))
+                            self.assertFalse(engine.on_track(center-CELL_WIDTH,z))
+                            self.assertFalse(engine.on_track(center+CELL_WIDTH,z))
 
     def test_collision_matches_tile_union_at_turn(self):
         engine=Journey(seed=2)

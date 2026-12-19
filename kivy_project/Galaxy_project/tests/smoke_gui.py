@@ -80,9 +80,20 @@ def run():
         def finish():
             capture("sectors-small")
             assert app.page == "sectors"
+            app.set_difficulty("Beginner")
+            app.show_sectors()
+            Window.size = (1200,720)
+            app.choose(SECTORS[1])
+
+        def beginner():
+            assert app.page == "flight"
+            assert app.engine.difficulty == "Beginner"
+            assert all(len(row.columns) == 1 + abs(row.exit-row.entry)
+                       for row in app.engine.visible_rows())
+            capture("beginner-flight")
             print("GUI smoke passed", flush=True)
 
-        actions = iter((go_home, settings, sectors, flight, pause, over, finish))
+        actions = iter((go_home, settings, sectors, flight, pause, over, finish, beginner))
         failure = []
 
         def step(_dt):
