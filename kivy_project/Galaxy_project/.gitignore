@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.profile
+.pytest_cache/
+journey-v1.json
+build/
+dist/
+*.spec.bak
